@@ -67,6 +67,10 @@
     .modal-backdrop.hidden {
       display: none !important;
     }
+    .card-drag-over {
+      outline: 2px dashed #4f46e5;
+      outline-offset: 2px;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -89,15 +93,16 @@
         <div>
           <div class="flex items-center gap-2">
             <span class="font-extrabold text-lg sm:text-xl tracking-tight text-slate-900">PerkPulse</span>
-            <span class="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-              All-in-One Cards &amp; Miles
+            <span id="last-saved-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              <span id="last-saved-text">Auto-Saved</span>
             </span>
           </div>
-          <p class="text-xs text-slate-500 hidden md:block">Credit Card Benefits, Annual Fee ROI &amp; Points/Miles Value Tracker</p>
+          <p class="text-xs text-slate-500 hidden md:block">Credit Card Benefits, Merchant Offers, Annual Fee ROI &amp; Combined Transfer Value</p>
         </div>
       </div>
 
-      <!-- Right Controls: Period Navigator + Backup/Link + API & Sync -->
+      <!-- Right Controls: Period Navigator + Save Now + Backup/Link + API & Sync -->
       <div class="flex items-center gap-2 flex-wrap">
         <!-- Period Navigator -->
         <div class="flex items-center bg-slate-100 border border-slate-200 rounded-xl p-1">
@@ -115,6 +120,12 @@
             Today
           </button>
         </div>
+
+        <!-- Explicit Save & Sync Now Button -->
+        <button type="button" id="btn-force-save-sync" title="Force save & push to cloud sync immediately" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-2xs">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <span>Save &amp; Sync</span>
+        </button>
 
         <!-- Backup / Link File Button -->
         <button type="button" id="btn-open-backup" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 transition">
@@ -158,7 +169,7 @@
       <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
         <div>
           <h2 class="text-lg font-bold">API Key &amp; Cross-Device Sync Settings</h2>
-          <p class="text-xs text-slate-300">Enable live card lookups on GitHub Pages &amp; optional real-time cloud sync</p>
+          <p class="text-xs text-slate-300">Enable live card/offer lookups on GitHub Pages &amp; real-time cloud sync</p>
         </div>
         <button type="button" data-close-modal="modal-settings" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -175,7 +186,7 @@
             </a>
           </div>
           <p class="text-xs text-slate-500">
-            Stored privately in your browser's <code class="bg-slate-100 px-1 py-0.5 rounded">localStorage</code>. Required on GitHub Pages so <strong>+ Add Card (AI Lookup)</strong> can fetch live card fees and benefits.
+            Stored privately in your browser's <code class="bg-slate-100 px-1 py-0.5 rounded">localStorage</code>. Powers <strong>+ Add Card (AI Lookup)</strong> and <strong>+ Paste Offers (AI)</strong>.
           </p>
           <div class="flex gap-2">
             <input type="password" id="input-gemini-key" placeholder="Paste AIzaSy... key here" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono-num focus:outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -201,7 +212,7 @@
             <span id="firebase-conn-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">Disconnected</span>
           </div>
           <p class="text-xs text-slate-500">
-            Want checkmarks and points on your iPhone to appear immediately on your MacBook Air? Create a free Firebase Realtime Database (Test Mode) and enter the same <strong>Sync Room Passphrase</strong> on both devices.
+            Want checkmarks, card order, merchant offers, and combined points on your iPhone to appear immediately on your MacBook Air? Enter the same Firebase Realtime Database details and <strong>Sync Room Passphrase</strong> on both devices.
           </p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -238,7 +249,7 @@
       <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
         <div>
           <h2 class="text-lg font-bold">iCloud Drive Backup &amp; Local File Sync</h2>
-          <p class="text-xs text-slate-300">Keep your cards, checkmarks &amp; monthly points safe across devices</p>
+          <p class="text-xs text-slate-300">Keep your cards, order, offers, checkmarks &amp; monthly points safe</p>
         </div>
         <button type="button" data-close-modal="modal-backup" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -246,7 +257,6 @@
       </div>
 
       <div class="p-6 space-y-5">
-        <!-- Option 1: Export JSON -->
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h3 class="text-sm font-bold text-slate-900">Export JSON Backup</h3>
@@ -257,7 +267,6 @@
           </button>
         </div>
 
-        <!-- Option 2: Import JSON -->
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h3 class="text-sm font-bold text-slate-900">Import / Restore JSON</h3>
@@ -269,7 +278,6 @@
           </label>
         </div>
 
-        <!-- Option 3: Link Auto-Save File (Desktop Chrome/Edge) -->
         <div class="p-4 rounded-xl bg-sky-50/70 border border-sky-200 space-y-2.5">
           <div class="flex items-center justify-between gap-4">
             <div>
@@ -283,7 +291,6 @@
           <p id="linked-file-status" class="text-xs font-semibold text-sky-900">No file currently linked.</p>
         </div>
 
-        <!-- Reset / Clear Sample Data -->
         <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
           <button type="button" id="btn-load-sample" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">
             Restore 3 Sample Cards
@@ -311,7 +318,6 @@
         </button>
       </div>
 
-      <!-- Mode Switch Tabs -->
       <div class="px-6 pt-4 border-b border-slate-200 flex gap-2">
         <button type="button" id="tab-add-ai" class="px-4 py-2 text-xs sm:text-sm font-bold border-b-2 border-indigo-600 text-indigo-600">
           AI Card Benefits Lookup
@@ -321,7 +327,6 @@
         </button>
       </div>
 
-      <!-- AI Lookup Tab Content -->
       <div id="panel-add-ai" class="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
         <div class="flex flex-col sm:flex-row gap-2">
           <input type="text" id="input-ai-card-name" placeholder="e.g., American Express Platinum Card" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -330,20 +335,17 @@
           </button>
         </div>
 
-        <!-- Quick Try Pills -->
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="text-[11px] font-semibold text-slate-400 mr-1">Quick try:</span>
           <button type="button" data-quick-card="American Express Platinum Card" class="quick-card-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">Amex Platinum</button>
+          <button type="button" data-quick-card="Chase Sapphire Preferred Card" class="quick-card-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">Chase Sapphire Preferred</button>
           <button type="button" data-quick-card="Bilt Mastercard" class="quick-card-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">Bilt Mastercard</button>
-          <button type="button" data-quick-card="Hilton Honors American Express Aspire" class="quick-card-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">Hilton Aspire</button>
           <button type="button" data-quick-card="Citi Strata Premier Card" class="quick-card-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">Citi Strata Premier</button>
-          <button type="button" data-quick-card="Delta SkyMiles Reserve American Express Card" class="quick-card-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">Delta Reserve</button>
+          <button type="button" data-quick-card="Capital One Savor Cash Rewards Credit Card" class="quick-card-pill px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 transition">Capital One Savor</button>
         </div>
 
-        <!-- Status / Error Message -->
         <div id="ai-lookup-feedback" class="hidden p-3.5 rounded-xl text-xs"></div>
 
-        <!-- AI Preview Result -->
         <div id="ai-preview-container" class="hidden space-y-4 border-t border-slate-200 pt-4">
           <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
             <div>
@@ -371,7 +373,6 @@
         </div>
       </div>
 
-      <!-- Manual Entry Tab Content -->
       <form id="form-add-manual" class="hidden p-6 space-y-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
@@ -532,6 +533,116 @@
           <div class="flex gap-2 ml-auto">
             <button type="button" data-close-modal="modal-benefit" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
             <button type="submit" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700">Save Benefit</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 6: MERCHANT OFFERS (AI PASTE-TO-PARSE + MANUAL ENTRY / EDIT)    -->
+  <!-- ===================================================================== -->
+  <div id="modal-offer" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden my-auto">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h2 id="modal-offer-title" class="text-lg font-bold">Add Merchant Offers</h2>
+          <p class="text-xs text-slate-300">Paste copied Amex/Chase/Capital One offers for AI extraction or enter one manually</p>
+        </div>
+        <button type="button" data-close-modal="modal-offer" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div id="offer-modal-tabs" class="px-6 pt-4 border-b border-slate-200 flex gap-2">
+        <button type="button" id="tab-offer-ai" class="px-4 py-2 text-xs sm:text-sm font-bold border-b-2 border-indigo-600 text-indigo-600">
+          AI Paste-to-Parse Offers
+        </button>
+        <button type="button" id="tab-offer-manual" class="px-4 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          Manual Single Offer
+        </button>
+      </div>
+
+      <div id="panel-offer-ai" class="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Highlight and copy any block of offers from your <strong>Amex Offers</strong>, <strong>Chase Offers</strong>, or <strong>Capital One Offers</strong> page (<code class="bg-slate-100 px-1 py-0.5 rounded">Cmd + C</code>) and paste it below. Gemini will automatically extract each merchant, savings amount, and expiration date.
+        </p>
+        <textarea id="input-raw-offers-text" rows="5" placeholder="Example:&#10;Best Buy — Spend $100 or more, earn $15 back. Expires 12/31/2026&#10;ExxonMobil — Earn 10% back on fuel purchases, up to $8 back. Exp 01/15/2027&#10;Chewy.com — Get $20 back when you spend $75+ (no expiration listed)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" id="btn-sample-offers-paste" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 underline">
+            Insert sample copied text
+          </button>
+          <button type="button" id="btn-run-offer-parse" class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">
+            <span id="offer-parse-btn-label">Extract Offers with AI</span>
+          </button>
+        </div>
+
+        <div id="offer-parse-feedback" class="hidden p-3.5 rounded-xl text-xs"></div>
+
+        <div id="offer-preview-container" class="hidden space-y-3 border-t border-slate-200 pt-4">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Extracted Merchant Offers</h4>
+            <span id="offer-preview-count" class="text-xs font-bold text-emerald-700">0 offers ready</span>
+          </div>
+          <div id="offer-preview-list" class="space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" data-close-modal="modal-offer" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+            <button type="button" id="btn-confirm-parsed-offers" class="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm">
+              Add All to Card
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <form id="form-offer-manual" class="hidden p-6 space-y-4">
+        <input type="hidden" id="off-card-id" />
+        <input type="hidden" id="off-id" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Merchant / Offer Title *</label>
+            <input type="text" id="off-title" required placeholder="e.g., Best Buy — $15 Back on $100+" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Cash Back / Savings Value ($)</label>
+            <input type="number" id="off-amount" min="0" step="0.01" value="15" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Expiration Date (Optional)</label>
+            <input type="date" id="off-expires" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+            <select id="off-category" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="Shopping">Shopping</option>
+              <option value="Dining">Dining</option>
+              <option value="Travel">Travel</option>
+              <option value="Gas & Transit">Gas &amp; Transit</option>
+              <option value="Groceries">Groceries</option>
+              <option value="Entertainment">Entertainment</option>
+              <option value="Wireless & Bills">Wireless &amp; Bills</option>
+            </select>
+          </div>
+          <div class="flex items-end pb-1">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input type="checkbox" id="off-redeemed" class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+              <span>Already Redeemed</span>
+            </label>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Offer Terms / Notes</label>
+            <input type="text" id="off-notes" placeholder="e.g., Online or in-store; enroll in Amex Offers before paying" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+          <button type="button" id="btn-delete-offer" class="hidden px-3.5 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition">
+            Delete Offer
+          </button>
+          <div class="flex gap-2 ml-auto">
+            <button type="button" data-close-modal="modal-offer" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700">Save Offer</button>
           </div>
         </div>
       </form>
@@ -710,7 +821,113 @@
       };
 
       // -----------------------------------------------------------------------
-      // 2. STATE & STORAGE KEYS
+      // 2. SHARED TRANSFER PARTNERS (AIRLINES & HOTELS) FOR MULTI-CARD POOLING
+      // -----------------------------------------------------------------------
+      const SHARED_TRANSFER_PARTNERS = [
+        {
+          id: 'ba_avios',
+          type: 'airline',
+          name: 'British Airways / Iberia / Qatar Avios',
+          badge: 'Top Multi-Card Pool',
+          ratios: { amex_mr: 1.0, chase_ur: 1.0, cap1: 1.0, bilt: 1.0 },
+          bestCpp: 2.3,
+          baseCpp: 1.4,
+          sweetSpot: 'Combine Amex + Chase + Capital One + Bilt into one Avios pool for Qatar Qsuites (70k), AA/Alaska short-hauls, or Iberia off-peak Business to Madrid (34k).'
+        },
+        {
+          id: 'flying_blue',
+          type: 'airline',
+          name: 'Air France / KLM Flying Blue',
+          badge: 'All 5 Banks Pool',
+          ratios: { amex_mr: 1.0, chase_ur: 1.0, cap1: 1.0, citi_ty: 1.0, bilt: 1.0 },
+          bestCpp: 2.4,
+          baseCpp: 1.4,
+          sweetSpot: 'All 5 major transferable currencies pool 1:1 into Flying Blue for Promo Rewards to Europe (from 18.75k Economy / 45k–60k Business).'
+        },
+        {
+          id: 'aeroplan',
+          type: 'airline',
+          name: 'Air Canada Aeroplan',
+          badge: 'Star Alliance King',
+          ratios: { amex_mr: 1.0, chase_ur: 1.0, cap1: 1.0, bilt: 1.0 },
+          bestCpp: 2.3,
+          baseCpp: 1.5,
+          sweetSpot: 'Pool Amex + Chase + Capital One + Bilt 1:1 for United, Lufthansa, SWISS, ANA, and EVA Air awards with +5k stopovers and zero fuel surcharges.'
+        },
+        {
+          id: 'virgin_atlantic',
+          type: 'airline',
+          name: 'Virgin Atlantic Flying Club',
+          badge: 'All 5 Banks Pool',
+          ratios: { amex_mr: 1.0, chase_ur: 1.0, cap1: 1.0, citi_ty: 1.0, bilt: 1.0 },
+          bestCpp: 2.6,
+          baseCpp: 1.3,
+          sweetSpot: 'Pool across all 5 issuers (often with 30%–40% transfer bonuses) for ANA Business/First to Japan or off-peak Delta/Virgin transatlantic flights.'
+        },
+        {
+          id: 'krisflyer',
+          type: 'airline',
+          name: 'Singapore Airlines KrisFlyer',
+          badge: '4 Banks Pool',
+          ratios: { amex_mr: 1.0, chase_ur: 1.0, cap1: 1.0, citi_ty: 1.0 },
+          bestCpp: 2.2,
+          baseCpp: 1.35,
+          sweetSpot: 'Combine Amex, Chase, Capital One & Citi 1:1 for Singapore Airlines Business Class Suites/Spontaneous Escapes.'
+        },
+        {
+          id: 'hyatt',
+          type: 'hotel',
+          name: 'World of Hyatt',
+          badge: '#1 Hotel Value',
+          ratios: { chase_ur: 1.0, bilt: 1.0, hyatt: 1.0 },
+          bestCpp: 2.5,
+          baseCpp: 1.9,
+          sweetSpot: 'Pool Chase UR + Bilt + Hyatt points 1:1 for Category 1–4 off-peak stays (3,500–12,000 pts) and Park Hyatt / Alila resorts with waived resort fees.'
+        },
+        {
+          id: 'marriott_bonvoy',
+          type: 'hotel',
+          name: 'Marriott Bonvoy',
+          badge: '5th Night Free',
+          ratios: { amex_mr: 1.0, chase_ur: 1.0, bilt: 1.0, marriott: 1.0 },
+          bestCpp: 1.15,
+          baseCpp: 0.85,
+          sweetSpot: 'Top off Marriott accounts by combining Amex + Chase + Bilt 1:1 to unlock 5th-Night-Free luxury resort redemptions.'
+        },
+        {
+          id: 'hilton_honors',
+          type: 'hotel',
+          name: 'Hilton Honors (1:2 Amex Ratio)',
+          badge: '2x Points Multiplier',
+          ratios: { amex_mr: 2.0, hilton: 1.0 },
+          bestCpp: 0.85,
+          baseCpp: 0.55,
+          sweetSpot: 'Every 1,000 Amex MR points converts to 2,000 Hilton Honors points (even more during Amex transfer bonuses) for 5th-Night-Free Waldorf/Conrad stays.'
+        },
+        {
+          id: 'choice_privileges',
+          type: 'hotel',
+          name: 'Choice Privileges (1:2 Citi Ratio)',
+          badge: '2x Citi Multiplier',
+          ratios: { citi_ty: 2.0, amex_mr: 1.0, cap1: 1.0 },
+          bestCpp: 1.3,
+          baseCpp: 0.85,
+          sweetSpot: 'Citi Strata Premier/Elite transfers 1:2 to Choice Hotels—ideal when combined with Amex or Capital One for Nordic/European city hotels.'
+        },
+        {
+          id: 'ihg_rewards',
+          type: 'hotel',
+          name: 'IHG One Rewards',
+          badge: '4th Night Free',
+          ratios: { chase_ur: 1.0, bilt: 1.0 },
+          bestCpp: 0.85,
+          baseCpp: 0.6,
+          sweetSpot: 'Pool Chase UR + Bilt 1:1 to top off Kimpton or InterContinental stays (especially when paired with IHG card 4th-night-free).'
+        }
+      ];
+
+      // -----------------------------------------------------------------------
+      // 3. STATE & STORAGE KEYS
       // -----------------------------------------------------------------------
       const STORAGE_KEY = 'perkpulse_wallet_v2';
       const GEMINI_KEY_STORAGE = 'perkpulse_gemini_api_key';
@@ -760,6 +977,36 @@
         if (frequency === 'quarterly') return 4;
         if (frequency === 'semiannual') return 2;
         return 1;
+      }
+
+      function getOffsetDateStr(daysFromToday) {
+        const d = new Date();
+        d.setDate(d.getDate() + daysFromToday);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}`;
+      }
+
+      function getOfferExpiryMeta(expiresAt) {
+        if (!expiresAt || !/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) return null;
+        const [y, m, d] = expiresAt.split('-').map(Number);
+        const expDate = new Date(y, m - 1, d);
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const diffDays = Math.round((expDate - today) / 86400000);
+        const formatted = expDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+        if (diffDays < 0) {
+          return { status: 'expired', diffDays, label: `Expired ${formatted}`, badgeClass: 'bg-rose-100 text-rose-800 border border-rose-200' };
+        }
+        if (diffDays === 0) {
+          return { status: 'soon', diffDays, label: `Expires Today (${formatted})`, badgeClass: 'bg-amber-100 text-amber-900 border border-amber-300' };
+        }
+        if (diffDays <= 7) {
+          return { status: 'soon', diffDays, label: `Expires in ${diffDays}d (${formatted})`, badgeClass: 'bg-amber-100 text-amber-900 border border-amber-300' };
+        }
+        return { status: 'active', diffDays, label: `Expires ${formatted}`, badgeClass: 'bg-slate-100 text-slate-700 border border-slate-200' };
       }
 
       function buildStarterCards(activeYm) {
@@ -816,6 +1063,26 @@
                 instructions: 'Enroll in Benefits tab and dine at any US Resy restaurant or make eligible Resy purchases (Jan–Jun & Jul–Dec).',
                 claimedPeriods: { [hKey]: true }
               }
+            ],
+            offers: [
+              {
+                id: 'off_gold_1',
+                title: 'Best Buy — $15 Back on $100+ Purchase',
+                amount: 15,
+                category: 'Shopping',
+                expiresAt: getOffsetDateStr(5),
+                notes: 'Enroll in Amex Offers first; valid online or in-store.',
+                redeemed: false
+              },
+              {
+                id: 'off_gold_2',
+                title: 'Whole Foods / Amazon Fresh — 10% Back (Up to $10)',
+                amount: 10,
+                category: 'Groceries',
+                expiresAt: '',
+                notes: 'Sample offer without an expiration date set.',
+                redeemed: false
+              }
             ]
           },
           {
@@ -866,6 +1133,17 @@
                 instructions: 'Link your Sapphire Reserve to DashPass and apply monthly promo credits at checkout.',
                 claimedPeriods: { [activeYm]: true }
               }
+            ],
+            offers: [
+              {
+                id: 'off_csr_1',
+                title: 'ExxonMobil — 10% Cash Back (Up to $8)',
+                amount: 8,
+                category: 'Gas & Transit',
+                expiresAt: getOffsetDateStr(18),
+                notes: 'Activate in Chase Offers before paying at the pump.',
+                redeemed: false
+              }
             ]
           },
           {
@@ -898,7 +1176,8 @@
                 instructions: 'Automatically deposited into your Venture X rewards balance every account anniversary year.',
                 claimedPeriods: { [yKey]: true }
               }
-            ]
+            ],
+            offers: []
           }
         ];
       }
@@ -908,26 +1187,69 @@
         activeMonth: getCurrentYm(),
         selectedView: 'portfolio', // 'portfolio' or card.id
         benefitFilter: 'all',
+        offerFilter: 'all',
+        showOfferExpirations: true,
+        excludedPoolCurrencies: [], // currencyIds unchecked from pooling
+        poolBonusPct: 0, // optional transfer bonus simulator (0, 15, 20, 30, 40)
+        poolCategoryFilter: 'all', // 'all' | 'airline' | 'hotel'
         cards: []
       };
 
       let linkedFileHandle = null;
       let pendingAiCard = null;
+      let pendingParsedOffers = [];
       let firebaseRef = null;
       let isRemoteUpdate = false;
+      let draggedCardId = null;
+      let autoSaveDebounceTimer = null;
 
       // -----------------------------------------------------------------------
-      // 3. PERSISTENCE, FILE LINKING & OPTIONAL FIREBASE SYNC
+      // 4. PERSISTENCE, FILE LINKING & OPTIONAL FIREBASE SYNC
       // -----------------------------------------------------------------------
+      function normalizeCards(cards) {
+        return (Array.isArray(cards) ? cards : []).map(c => ({
+          ...c,
+          benefits: Array.isArray(c.benefits) ? c.benefits : [],
+          offers: Array.isArray(c.offers) ? c.offers : []
+        }));
+      }
+
+      function moveCardByOffset(cardId, delta) {
+        const idx = state.cards.findIndex(c => c.id === cardId);
+        if (idx === -1) return;
+        const targetIdx = idx + delta;
+        if (targetIdx < 0 || targetIdx >= state.cards.length) return;
+        const [moved] = state.cards.splice(idx, 1);
+        state.cards.splice(targetIdx, 0, moved);
+        saveState();
+        renderApp();
+        showToast(`Moved ${moved.name} to position #${targetIdx + 1}`);
+      }
+
+      function reorderCardsById(sourceId, targetId) {
+        if (!sourceId || !targetId || sourceId === targetId) return;
+        const fromIdx = state.cards.findIndex(c => c.id === sourceId);
+        const toIdx = state.cards.findIndex(c => c.id === targetId);
+        if (fromIdx === -1 || toIdx === -1) return;
+        const [moved] = state.cards.splice(fromIdx, 1);
+        state.cards.splice(toIdx, 0, moved);
+        saveState();
+        renderApp();
+        showToast(`Moved ${moved.name} to position #${toIdx + 1}`);
+      }
+
       function loadState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed.cards)) {
-              state.cards = parsed.cards;
+              state.cards = normalizeCards(parsed.cards);
               if (parsed.activeMonth) state.activeMonth = parsed.activeMonth;
               if (parsed.selectedView) state.selectedView = parsed.selectedView;
+              if (typeof parsed.showOfferExpirations === 'boolean') state.showOfferExpirations = parsed.showOfferExpirations;
+              if (Array.isArray(parsed.excludedPoolCurrencies)) state.excludedPoolCurrencies = parsed.excludedPoolCurrencies;
+              if (typeof parsed.poolBonusPct === 'number') state.poolBonusPct = parsed.poolBonusPct;
               return;
             }
           }
@@ -938,29 +1260,50 @@
         saveState();
       }
 
-      function saveState() {
+      function updateSavedBadge(statusText) {
+        const el = document.getElementById('last-saved-text');
+        if (!el) return;
+        if (statusText) {
+          el.textContent = statusText;
+          return;
+        }
+        const timeStr = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+        el.textContent = firebaseRef ? `Synced ${timeStr}` : `Saved ${timeStr}`;
+      }
+
+      function saveState(manualToast = false) {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify({
             activeMonth: state.activeMonth,
             selectedView: state.selectedView,
+            showOfferExpirations: state.showOfferExpirations,
+            excludedPoolCurrencies: state.excludedPoolCurrencies,
+            poolBonusPct: state.poolBonusPct,
             cards: state.cards,
             updatedAt: new Date().toISOString()
           }));
+          updateSavedBadge();
         } catch (err) {
           console.error('localStorage save error:', err);
         }
 
-        // Write to linked file if active (Desktop Chrome/Edge)
         if (linkedFileHandle) {
           writeToLinkedFile().catch(err => console.warn('Linked file write error:', err));
         }
 
-        // Push to Firebase if active and not currently applying a remote snapshot
         if (firebaseRef && !isRemoteUpdate) {
           firebaseRef.set({
             cards: state.cards,
             updatedAt: new Date().toISOString()
-          }).catch(err => console.warn('Firebase push error:', err));
+          }).then(() => {
+            updateSavedBadge();
+            if (manualToast) showToast('Saved & synced across devices!');
+          }).catch(err => {
+            console.warn('Firebase push error:', err);
+            if (manualToast) showToast('Saved locally (Cloud sync offline)', 'info');
+          });
+        } else if (manualToast) {
+          showToast(linkedFileHandle ? 'Saved to browser & linked file!' : 'All changes saved locally!');
         }
       }
 
@@ -999,7 +1342,7 @@
       }
 
       // -----------------------------------------------------------------------
-      // 4. MODAL CONTROLLER (ROCK-SOLID SHOW/HIDE + ESCAPE + BACKDROP CLICK)
+      // 5. MODAL CONTROLLER & TOASTS
       // -----------------------------------------------------------------------
       function openModal(id) {
         const el = document.getElementById(id);
@@ -1020,9 +1363,6 @@
         document.body.style.overflow = '';
       }
 
-      // -----------------------------------------------------------------------
-      // 5. TOAST NOTIFICATIONS
-      // -----------------------------------------------------------------------
       function showToast(message, type = 'success') {
         const container = document.getElementById('toast-container');
         if (!container) return;
@@ -1038,7 +1378,7 @@
         setTimeout(() => {
           toast.style.opacity = '0';
           setTimeout(() => toast.remove(), 220);
-        }, 3200);
+        }, 3000);
       }
 
       // -----------------------------------------------------------------------
@@ -1091,6 +1431,11 @@
             }
           }
         }
+        for (const off of (card.offers || [])) {
+          if (off.redeemed) {
+            ytd += Number(off.amount) || 0;
+          }
+        }
         return ytd;
       }
 
@@ -1128,8 +1473,245 @@
         };
       }
 
+      // Group cards by points currency for the active month
+      function getCurrencyPools(activeYm) {
+        const map = {};
+        for (const card of state.cards) {
+          const cid = card.currencyId || 'chase_ur';
+          const prog = getProgram(cid);
+          if (!map[cid]) {
+            map[cid] = {
+              currencyId: cid,
+              prog,
+              totalPoints: 0,
+              cards: []
+            };
+          }
+          const pts = getCardPointsForMonth(card, activeYm);
+          map[cid].totalPoints += pts;
+          map[cid].cards.push({ id: card.id, name: card.name, pts });
+        }
+        return Object.values(map);
+      }
+
       // -----------------------------------------------------------------------
-      // 7. MAIN RENDERING ENGINE
+      // 7. COMBINED POINTS & TRANSFER PARTNERS SECTION RENDERER
+      // -----------------------------------------------------------------------
+      function renderCombinedTransferSection() {
+        const pools = getCurrencyPools(state.activeMonth);
+        const activePools = pools.filter(p => !state.excludedPoolCurrencies.includes(p.currencyId));
+        const activePoolMap = {};
+        for (const p of activePools) {
+          activePoolMap[p.currencyId] = p;
+        }
+
+        const bonusMult = 1 + (Number(state.poolBonusPct) || 0) / 100;
+        const shortMonth = formatYmShort(state.activeMonth);
+
+        // Build currency pool toggle chips
+        const poolChipsHtml = pools.map(pool => {
+          const isIncluded = !state.excludedPoolCurrencies.includes(pool.currencyId);
+          const cardNamesList = pool.cards.map(c => `${c.name} (${formatNumber(c.pts)})`).join(' + ');
+          return `
+            <button type="button" data-toggle-pool-currency="${escapeHtml(pool.currencyId)}" title="${escapeHtml(cardNamesList)}"
+              class="toggle-pool-currency-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-left transition ${
+                isIncluded
+                  ? 'bg-indigo-50/80 border-indigo-300 text-slate-900 shadow-2xs'
+                  : 'bg-slate-50 border-slate-200 text-slate-400 opacity-70 hover:opacity-100'
+              }">
+              <span class="w-4 h-4 rounded-md flex items-center justify-center text-[11px] font-bold ${
+                isIncluded ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-500'
+              }">${isIncluded ? '✓' : '+'}</span>
+              <div>
+                <div class="text-xs font-extrabold leading-tight">${escapeHtml(pool.prog.short)}</div>
+                <div class="text-[11px] font-mono-num font-bold ${isIncluded ? 'text-indigo-700' : 'text-slate-400'}">
+                  ${formatNumber(pool.totalPoints)} ${pool.prog.unit}
+                  ${pool.cards.length > 1 ? `<span class="font-sans font-normal text-[10px]">(${pool.cards.length} cards)</span>` : ''}
+                </div>
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        // Compute eligible transfer partners
+        const partnerRows = SHARED_TRANSFER_PARTNERS
+          .filter(partner => state.poolCategoryFilter === 'all' || partner.type === state.poolCategoryFilter)
+          .map(partner => {
+            let combinedPartnerPoints = 0;
+            const contributors = [];
+
+            for (const [cid, ratio] of Object.entries(partner.ratios)) {
+              const pool = activePoolMap[cid];
+              if (pool) {
+                const converted = Math.round(pool.totalPoints * ratio * bonusMult);
+                combinedPartnerPoints += converted;
+                contributors.push({
+                  short: pool.prog.short,
+                  rawPts: pool.totalPoints,
+                  ratio,
+                  converted,
+                  cardNames: pool.cards.map(c => c.name).join(', ')
+                });
+              }
+            }
+
+            if (contributors.length === 0) return null;
+
+            const sweetSpotUsd = (combinedPartnerPoints * partner.bestCpp) / 100;
+            const baselineUsd = (combinedPartnerPoints * partner.baseCpp) / 100;
+            const isMultiSource = contributors.length > 1 || contributors.some(c => c.cardNames.includes(','));
+
+            return {
+              partner,
+              combinedPartnerPoints,
+              contributors,
+              sweetSpotUsd,
+              baselineUsd,
+              isMultiSource
+            };
+          })
+          .filter(Boolean)
+          .sort((a, b) => b.sweetSpotUsd - a.sweetSpotUsd);
+
+        const partnersGridHtml = partnerRows.length === 0
+          ? `<div class="p-6 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+              Select at least one points currency above (or switch to <strong>All Partners</strong>) to see combined airline and hotel redemption values.
+            </div>`
+          : partnerRows.map(row => {
+              const { partner, combinedPartnerPoints, contributors, sweetSpotUsd, baselineUsd, isMultiSource } = row;
+              const isAirline = partner.type === 'airline';
+
+              const breakdownStr = contributors.map(c => {
+                const ratioLabel = c.ratio !== 1 ? ` ×${c.ratio}` : '';
+                const bonusLabel = state.poolBonusPct > 0 ? ` +${state.poolBonusPct}%` : '';
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700">
+                  <strong>${escapeHtml(c.short)}:</strong> <span class="font-mono-num">${formatNumber(c.rawPts)}${ratioLabel}${bonusLabel}</span>
+                </span>`;
+              }).join(' <span class="text-slate-400 font-bold text-xs">+</span> ');
+
+              return `
+                <div class="p-4 sm:p-5 rounded-2xl border ${isMultiSource ? 'border-indigo-200 bg-gradient-to-br from-white to-indigo-50/35' : 'border-slate-200 bg-white'} space-y-3 hover:border-indigo-300 transition">
+                  <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="space-y-1">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider ${
+                          isAirline ? 'bg-sky-100 text-sky-800' : 'bg-amber-100 text-amber-900'
+                        }">
+                          ${isAirline ? '✈ Airline' : '🏨 Hotel'}
+                        </span>
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          isMultiSource ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
+                        }">
+                          ${isMultiSource ? 'Multi-Card Combined Pool' : escapeHtml(partner.badge)}
+                        </span>
+                      </div>
+                      <h3 class="text-sm sm:text-base font-extrabold text-slate-900">${escapeHtml(partner.name)}</h3>
+                    </div>
+
+                    <div class="text-right">
+                      <div class="text-xs font-mono-num font-bold text-indigo-700">
+                        ${formatNumber(combinedPartnerPoints)} ${isAirline ? 'Miles / Avios' : 'Hotel Points'}
+                      </div>
+                      <div class="flex items-baseline justify-end gap-2 mt-0.5">
+                        <span class="text-lg sm:text-xl font-mono-num font-extrabold text-emerald-600">${formatMoney(sweetSpotUsd)}</span>
+                        <span class="text-[11px] font-semibold text-emerald-700">Sweet Spot (${partner.bestCpp}¢)</span>
+                      </div>
+                      <div class="text-[11px] font-mono-num text-slate-400">
+                        Everyday avg: ${formatMoney(baselineUsd)} (${partner.baseCpp}¢)
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Contributing Cards Math Pill Bar -->
+                  <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                    ${breakdownStr}
+                  </div>
+
+                  <p class="text-xs text-slate-600 leading-relaxed pt-2 border-t border-slate-100">
+                    ${escapeHtml(partner.sweetSpot)}
+                  </p>
+                </div>
+              `;
+            }).join('');
+
+        return `
+          <section class="bg-white rounded-2xl border border-indigo-200/80 p-5 sm:p-6 shadow-2xs space-y-5">
+            <!-- Header Row -->
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-indigo-600 text-white">
+                    Multi-Card Transfer Pooling
+                  </span>
+                  <span class="text-xs font-semibold text-slate-500">Live balances for <strong>${shortMonth}</strong></span>
+                </div>
+                <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-1.5">
+                  Combine Points Across Cards &rarr; Top Airlines &amp; Hotels Value
+                </h2>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                  Pool points from multiple cards into a single airline or hotel loyalty account (like British Airways Avios, Flying Blue, or Hyatt) to unlock higher-value awards.
+                </p>
+              </div>
+
+              <!-- Transfer Bonus Simulator + Save Confirmation -->
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                  <label for="select-pool-bonus" class="text-xs font-bold text-slate-700 whitespace-nowrap">Transfer Bonus:</label>
+                  <select id="select-pool-bonus" class="bg-transparent text-xs font-mono-num font-extrabold text-indigo-700 focus:outline-none cursor-pointer">
+                    <option value="0" ${state.poolBonusPct === 0 ? 'selected' : ''}>None (1:1 Standard)</option>
+                    <option value="15" ${state.poolBonusPct === 15 ? 'selected' : ''}>+15% Promo Bonus</option>
+                    <option value="20" ${state.poolBonusPct === 20 ? 'selected' : ''}>+20% Promo Bonus</option>
+                    <option value="25" ${state.poolBonusPct === 25 ? 'selected' : ''}>+25% Promo Bonus</option>
+                    <option value="30" ${state.poolBonusPct === 30 ? 'selected' : ''}>+30% Promo Bonus (e.g. Avios)</option>
+                    <option value="40" ${state.poolBonusPct === 40 ? 'selected' : ''}>+40% Promo Bonus (e.g. Virgin)</option>
+                  </select>
+                </div>
+
+                <button type="button" id="btn-pool-save-now" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition">
+                  Save &amp; Sync Pool &#10003;
+                </button>
+              </div>
+            </div>
+
+            <!-- Step 1: Select Which Card Currencies to Combine -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Tap Points Currencies to Combine:</span>
+                <span class="text-[11px] text-slate-400">Auto-updates whenever you edit any card's balance</span>
+              </div>
+              <div class="flex flex-wrap gap-2.5">
+                ${poolChipsHtml}
+              </div>
+            </div>
+
+            <!-- Step 2: Filter Airlines vs Hotels -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">2. Highest-Value Combined Transfer Destinations:</span>
+              <div class="flex items-center gap-1.5">
+                ${[
+                  { id: 'all', label: 'All Partners' },
+                  { id: 'airline', label: '✈ Airlines Only' },
+                  { id: 'hotel', label: '🏨 Hotels Only' }
+                ].map(tab => `
+                  <button type="button" data-pool-cat="${tab.id}" class="pool-cat-btn px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                    state.poolCategoryFilter === tab.id
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }">${tab.label}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Combined Partner Cards Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${partnersGridHtml}
+            </div>
+          </section>
+        `;
+      }
+
+      // -----------------------------------------------------------------------
+      // 8. MAIN RENDERING ENGINE
       // -----------------------------------------------------------------------
       function renderApp() {
         document.getElementById('active-month-label').textContent = formatYmLabel(state.activeMonth);
@@ -1177,6 +1759,8 @@
           const active = state.selectedView === card.id;
           const pts = getCardPointsForMonth(card, state.activeMonth);
           const prog = getProgram(card.currencyId);
+          const activeOffersCount = (card.offers || []).filter(o => !o.redeemed).length;
+
           html += `
             <button type="button" data-select-view="${escapeHtml(card.id)}"
               class="card-tab-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition shrink-0 border ${
@@ -1188,6 +1772,7 @@
               <span class="truncate max-w-[165px]">${escapeHtml(card.name)}</span>
               <span class="px-1.5 py-0.5 rounded-md text-[11px] font-mono-num ${active ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-500'}">$${card.annualFee}</span>
               <span class="px-1.5 py-0.5 rounded-md text-[11px] font-mono-num font-bold ${active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-700'}">${formatNumber(pts)} ${prog.unit}</span>
+              ${activeOffersCount > 0 ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${active ? 'bg-amber-400/20 text-amber-200' : 'bg-amber-50 text-amber-800'}">${activeOffersCount} offer${activeOffersCount > 1 ? 's' : ''}</span>` : ''}
             </button>
           `;
         }
@@ -1209,7 +1794,7 @@
               <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="3"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
             </div>
             <h2 class="text-xl font-extrabold text-slate-900">Your Credit Card Wallet is Empty</h2>
-            <p class="text-sm text-slate-500">Add your credit cards via AI Lookup or Manual Entry to track statement credits against annual fees and monitor monthly points/miles values.</p>
+            <p class="text-sm text-slate-500">Add your credit cards via AI Lookup or Manual Entry to track statement credits, merchant offers, annual fees, and combined points/miles values.</p>
             <div class="flex flex-wrap justify-center gap-3 pt-2">
               <button type="button" id="btn-empty-add" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">
                 + Add Your First Card
@@ -1230,6 +1815,7 @@
         let totalBestPtsUsd = 0;
         let totalRealisticPtsUsd = 0;
         let totalWorstPtsUsd = 0;
+        const expiringSoonOffers = [];
 
         for (const card of state.cards) {
           totalFees += Number(card.annualFee) || 0;
@@ -1240,13 +1826,41 @@
           totalBestPtsUsd += val.bestUsd;
           totalRealisticPtsUsd += val.realisticUsd;
           totalWorstPtsUsd += val.worstUsd;
+
+          for (const off of (card.offers || [])) {
+            if (!off.redeemed && off.expiresAt) {
+              const meta = getOfferExpiryMeta(off.expiresAt);
+              if (meta && meta.status === 'soon') {
+                expiringSoonOffers.push({ card, offer: off, meta });
+              }
+            }
+          }
         }
 
         const feeOffsetPct = totalFees > 0 ? Math.round((totalYtdCredits / totalFees) * 100) : 100;
         const netValueAboveFees = (totalYtdCredits + totalRealisticPtsUsd) - totalFees;
         const shortMonth = formatYmShort(state.activeMonth).split(' ')[0];
 
-        const cardsHtml = state.cards.map(card => {
+        const expiringBannerHtml = expiringSoonOffers.length === 0 ? '' : `
+          <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <span class="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold text-sm shrink-0">!</span>
+              <div>
+                <h3 class="text-xs sm:text-sm font-extrabold text-amber-950">
+                  ${expiringSoonOffers.length} Merchant Offer${expiringSoonOffers.length > 1 ? 's' : ''} Expiring Within 7 Days
+                </h3>
+                <p class="text-xs text-amber-900 mt-0.5">
+                  ${expiringSoonOffers.map(item => `<strong>${escapeHtml(item.card.name)}:</strong> ${escapeHtml(item.offer.title)} (${escapeHtml(item.meta.label)})`).join(' &bull; ')}
+                </p>
+              </div>
+            </div>
+            <button type="button" data-manage-card="${escapeHtml(expiringSoonOffers[0].card.id)}" class="manage-card-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-900 text-white hover:bg-amber-950 transition shrink-0">
+              View Offer &rarr;
+            </button>
+          </div>
+        `;
+
+        const cardsHtml = state.cards.map((card, idx) => {
           const ytdCredits = getCardYtdCredits(card, state.activeMonth);
           const fee = Number(card.annualFee) || 0;
           const diff = ytdCredits - fee;
@@ -1260,11 +1874,16 @@
             return Boolean(b.claimedPeriods?.[pKey]);
           }).length;
 
+          const activeOffers = (card.offers || []).filter(o => !o.redeemed);
+          const isFirst = idx === 0;
+          const isLast = idx === state.cards.length - 1;
+
           return `
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col justify-between hover:border-slate-300 transition">
+            <div draggable="true" data-drag-card="${escapeHtml(card.id)}"
+              class="portfolio-card-item bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col justify-between hover:border-slate-300 transition">
               <div>
                 <!-- Card Header Banner -->
-                <div class="p-5 bg-gradient-to-br ${escapeHtml(card.color || 'from-slate-800 to-slate-950')} text-white">
+                <div class="p-5 bg-gradient-to-br ${escapeHtml(card.color || 'from-slate-800 to-slate-950')} text-white cursor-grab active:cursor-grabbing">
                   <div class="flex items-start justify-between gap-2">
                     <div>
                       <span class="text-[11px] font-bold uppercase tracking-wider text-white/75">${escapeHtml(card.issuer)}</span>
@@ -1274,16 +1893,15 @@
                   </div>
                   <div class="mt-3 flex items-center justify-between text-xs text-white/85">
                     <span>Currency: <strong>${escapeHtml(val.prog.short)}</strong></span>
-                    <span>${claimedThisPeriod}/${totalPerks} perks used this period</span>
+                    <span>${claimedThisPeriod}/${totalPerks} perks &bull; ${activeOffers.length} offer${activeOffers.length === 1 ? '' : 's'}</span>
                   </div>
                 </div>
 
                 <!-- Card Metrics Body -->
                 <div class="p-5 space-y-4">
-                  <!-- YTD Credits vs Annual Fee -->
                   <div class="space-y-1.5">
                     <div class="flex items-center justify-between text-xs">
-                      <span class="font-semibold text-slate-600">YTD Credits: <strong class="font-mono-num text-slate-900">${formatMoney(ytdCredits)}</strong> / $${fee}</span>
+                      <span class="font-semibold text-slate-600">YTD Credits &amp; Offers: <strong class="font-mono-num text-slate-900">${formatMoney(ytdCredits)}</strong> / $${fee}</span>
                       <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${
                         diff >= 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'
                       }">
@@ -1316,9 +1934,21 @@
                 </div>
               </div>
 
-              <!-- Footer Action Bar -->
-              <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-                <span class="text-xs text-slate-500">Total Return: <strong class="font-mono-num text-slate-800">${roiMultiple}x</strong> annual fee</span>
+              <!-- Footer Action Bar with Reorder Controls -->
+              <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1">
+                  ${state.cards.length > 1 ? `
+                    <button type="button" data-move-card="${escapeHtml(card.id)}" data-move-dir="-1" ${isFirst ? 'disabled' : ''} title="Move Card Earlier"
+                      class="move-card-btn p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-35 disabled:pointer-events-none transition">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                    </button>
+                    <button type="button" data-move-card="${escapeHtml(card.id)}" data-move-dir="1" ${isLast ? 'disabled' : ''} title="Move Card Later"
+                      class="move-card-btn p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-35 disabled:pointer-events-none transition">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+                  ` : ''}
+                  <span class="text-xs text-slate-500 ml-1">ROI: <strong class="font-mono-num text-slate-800">${roiMultiple}x</strong></span>
+                </div>
                 <button type="button" data-manage-card="${escapeHtml(card.id)}" class="manage-card-btn text-xs font-bold text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1">
                   <span>Manage Card</span>
                   <span>&rarr;</span>
@@ -1329,6 +1959,8 @@
         }).join('');
 
         return `
+          ${expiringBannerHtml}
+
           <!-- Top 4 KPI Summary Cards -->
           <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
@@ -1345,7 +1977,7 @@
 
             <div class="bg-white rounded-2xl border border-emerald-200 p-5 shadow-2xs">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">YTD Credits Claimed</span>
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">YTD Credits &amp; Offers</span>
                 <span class="px-2 py-0.5 rounded-full text-[11px] font-mono-num font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">${feeOffsetPct}% Fee Offset</span>
               </div>
               <div class="mt-2 flex items-baseline gap-2">
@@ -1383,20 +2015,23 @@
                   ${netValueAboveFees >= 0 ? '+' : ''}${formatMoney(netValueAboveFees)}
                 </span>
               </div>
-              <p class="mt-1.5 text-xs text-slate-300">YTD Credits + Realistic Points &minus; Annual Fees</p>
+              <p class="mt-1.5 text-xs text-slate-300">YTD Credits &amp; Offers + Realistic Points &minus; Fees</p>
             </div>
           </section>
 
           <!-- Card-by-Card Grid -->
           <section class="space-y-4">
             <div>
-              <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Your Credit Cards — Benefits &amp; Points Breakdown</h2>
-              <p class="text-xs sm:text-sm text-slate-500">Update monthly points inline or click <strong>Manage Card</strong> to check off benefits and view Best-to-Worst point redemptions.</p>
+              <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Your Credit Cards — Benefits, Offers &amp; Points Breakdown</h2>
+              <p class="text-xs sm:text-sm text-slate-500">Update monthly points inline (auto-saves as you type), reorder cards with <strong>&larr; / &rarr;</strong>, or click <strong>Manage Card</strong>.</p>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               ${cardsHtml}
             </div>
           </section>
+
+          <!-- Combined Points & Shared Airline/Hotel Transfer Section -->
+          ${renderCombinedTransferSection()}
         `;
       }
 
@@ -1416,12 +2051,15 @@
         const shortMonth = formatYmShort(state.activeMonth).split(' ')[0];
         const shortPrev = formatYmShort(prevYm).split(' ')[0];
 
-        // Currency dropdown options
+        const cardIdx = state.cards.findIndex(c => c.id === card.id);
+        const isFirst = cardIdx <= 0;
+        const isLast = cardIdx === state.cards.length - 1;
+
         const currencyOptions = Object.values(LOYALTY_PROGRAMS).map(p =>
           `<option value="${p.id}" ${p.id === card.currencyId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`
         ).join('');
 
-        // Filter benefits
+        // Filter recurring benefits
         const filteredBenefits = (card.benefits || []).filter(ben => {
           const pKey = getPeriodKey(ben.frequency, state.activeMonth);
           const isClaimed = Boolean(ben.claimedPeriods?.[pKey]);
@@ -1495,6 +2133,86 @@
               `;
             }).join('');
 
+        // Filter Merchant Offers
+        const allOffers = card.offers || [];
+        const filteredOffers = allOffers.filter(off => {
+          const meta = getOfferExpiryMeta(off.expiresAt);
+          if (state.offerFilter === 'active') return !off.redeemed && (!meta || meta.status !== 'expired');
+          if (state.offerFilter === 'soon') return !off.redeemed && meta && meta.status === 'soon';
+          if (state.offerFilter === 'redeemed') return Boolean(off.redeemed);
+          if (state.offerFilter === 'expired') return !off.redeemed && meta && meta.status === 'expired';
+          return true;
+        });
+
+        const offersListHtml = filteredOffers.length === 0
+          ? `<div class="p-6 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+              ${allOffers.length === 0
+                ? 'No merchant offers added yet. Click <strong>+ Paste Offers (AI)</strong> to extract copied Amex/Chase offers in one click.'
+                : 'No offers match this filter.'}
+            </div>`
+          : filteredOffers.map(off => {
+              const meta = getOfferExpiryMeta(off.expiresAt);
+              const isRedeemed = Boolean(off.redeemed);
+              const amt = Number(off.amount) || 0;
+
+              return `
+                <div class="p-4 rounded-2xl border transition ${
+                  isRedeemed
+                    ? 'bg-emerald-50/40 border-emerald-200'
+                    : meta?.status === 'expired'
+                      ? 'bg-rose-50/30 border-rose-200 opacity-75'
+                      : 'bg-white border-slate-200 hover:border-slate-300'
+                }">
+                  <div class="flex items-start gap-3.5">
+                    <button type="button" data-toggle-offer="${escapeHtml(off.id)}"
+                      class="toggle-offer-btn mt-0.5 w-7 h-7 rounded-xl border-2 flex items-center justify-center shrink-0 transition ${
+                        isRedeemed
+                          ? 'bg-emerald-600 border-emerald-600 text-white shadow-2xs'
+                          : 'bg-white border-slate-300 hover:border-indigo-500 text-transparent'
+                      }">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    </button>
+
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-start justify-between gap-2">
+                        <h4 class="text-sm font-bold ${isRedeemed ? 'line-through text-slate-400' : 'text-slate-900'}">
+                          ${escapeHtml(off.title)}
+                        </h4>
+                        ${amt > 0 ? `
+                          <span class="px-2 py-0.5 rounded-lg text-xs font-mono-num font-extrabold shrink-0 ${
+                            isRedeemed ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-50 text-indigo-800'
+                          }">+$${amt}</span>
+                        ` : ''}
+                      </div>
+
+                      ${off.notes ? `<p class="mt-1 text-xs text-slate-600 leading-relaxed">${escapeHtml(off.notes)}</p>` : ''}
+
+                      <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700">${escapeHtml(off.category || 'Offer')}</span>
+                          ${isRedeemed ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 text-emerald-800">Redeemed</span>` : ''}
+                          ${state.showOfferExpirations && meta ? `
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ${meta.badgeClass}">
+                              ${escapeHtml(meta.label)}
+                            </span>
+                          ` : ''}
+                        </div>
+
+                        <div class="flex items-center gap-1">
+                          <button type="button" data-edit-offer="${escapeHtml(off.id)}" title="Edit Offer" class="edit-offer-btn p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                          </button>
+                          <button type="button" data-del-offer="${escapeHtml(off.id)}" title="Delete Offer" class="del-offer-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('');
+
         // Best-to-Worst Redemption Ladder HTML
         const maxCpp = val.prog.tiers[0]?.cpp || 1;
         const tiersHtml = val.prog.tiers.map((tier, idx) => {
@@ -1552,6 +2270,20 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-2.5">
+                ${state.cards.length > 1 ? `
+                  <div class="inline-flex items-center bg-white/10 border border-white/20 rounded-xl p-1" title="Change Card Position in Wallet">
+                    <button type="button" id="btn-hero-move-left" ${isFirst ? 'disabled' : ''} title="Move Card Left"
+                      class="p-1.5 rounded-lg text-white hover:bg-white/15 disabled:opacity-35 disabled:pointer-events-none transition">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                    </button>
+                    <span class="px-2 text-xs font-mono-num font-bold text-white/85">#${cardIdx + 1} of ${state.cards.length}</span>
+                    <button type="button" id="btn-hero-move-right" ${isLast ? 'disabled' : ''} title="Move Card Right"
+                      class="p-1.5 rounded-lg text-white hover:bg-white/15 disabled:opacity-35 disabled:pointer-events-none transition">
+                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+                  </div>
+                ` : ''}
+
                 <div class="flex items-center gap-2 bg-white/10 border border-white/20 rounded-xl px-3 py-1.5">
                   <span class="text-xs text-white/75 font-medium">Points Currency:</span>
                   <select id="select-card-currency" class="bg-transparent text-xs sm:text-sm font-bold text-white focus:outline-none cursor-pointer [&>option]:text-slate-900">
@@ -1597,7 +2329,7 @@
                   class="w-full px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 text-xl font-mono-num font-extrabold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
                 <span class="text-xs font-bold text-slate-500">${val.prog.unit}</span>
               </div>
-              <p class="mt-2 text-xs font-mono-num ${momDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}">
+              <p id="single-card-mom-label" class="mt-2 text-xs font-mono-num ${momDelta >= 0 ? 'text-emerald-600' : 'text-rose-600'}">
                 ${momDelta >= 0 ? '+' : ''}${formatNumber(momDelta)} vs ${formatYmShort(prevYm)}
               </p>
             </div>
@@ -1621,38 +2353,77 @@
               <div class="mt-2">
                 <span class="text-2xl sm:text-3xl font-mono-num font-extrabold text-slate-900">${formatMoney(totalCardValue)}</span>
               </div>
-              <p class="mt-2 text-xs text-slate-500">YTD Credits (${formatMoney(ytdCredits)}) + Points (${formatMoney(val.realisticUsd)})</p>
+              <p class="mt-2 text-xs text-slate-500">Credits &amp; Offers (${formatMoney(ytdCredits)}) + Points (${formatMoney(val.realisticUsd)})</p>
             </div>
           </section>
 
-          <!-- Main Two-Column Workspace: Left = Statement Credits Checklist | Right = Best-to-Worst Redemption Ladder -->
+          <!-- Main Two-Column Workspace -->
           <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- Left Column: Benefits Checklist -->
-            <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4">
-              <div class="flex items-center justify-between gap-2">
-                <div>
-                  <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Statement Credits &amp; Perks Checklist</h2>
-                  <p class="text-xs text-slate-500">Check off perks for <strong>${formatYmShort(state.activeMonth)}</strong> to offset your $${fee} fee</p>
+            <div class="lg:col-span-6 space-y-6">
+              <!-- Statement Credits Checklist -->
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Statement Credits &amp; Perks Checklist</h2>
+                    <p class="text-xs text-slate-500">Check off perks for <strong>${formatYmShort(state.activeMonth)}</strong> to offset your $${fee} fee</p>
+                  </div>
+                  <button type="button" id="btn-open-add-benefit" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition shrink-0">
+                    + Add Benefit
+                  </button>
                 </div>
-                <button type="button" id="btn-open-add-benefit" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition shrink-0">
-                  + Add Benefit
-                </button>
+
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                  ${['all', 'unclaimed', 'claimed', 'monthly', 'quarterly', 'semiannual', 'annual'].map(f => {
+                    const labels = { all: 'All', unclaimed: 'Unclaimed', claimed: 'Claimed', monthly: 'Monthly', quarterly: 'Quarterly', semiannual: 'Semi-Annual', annual: 'Annual' };
+                    const active = state.benefitFilter === f;
+                    return `<button type="button" data-filter-ben="${f}" class="filter-ben-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition shrink-0 ${
+                      active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }">${labels[f]}</button>`;
+                  }).join('')}
+                </div>
+
+                <div class="space-y-3">
+                  ${benefitsListHtml}
+                </div>
               </div>
 
-              <!-- Filter Pills -->
-              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                ${['all', 'unclaimed', 'claimed', 'monthly', 'quarterly', 'semiannual', 'annual'].map(f => {
-                  const labels = { all: 'All', unclaimed: 'Unclaimed', claimed: 'Claimed', monthly: 'Monthly', quarterly: 'Quarterly', semiannual: 'Semi-Annual', annual: 'Annual' };
-                  const active = state.benefitFilter === f;
-                  return `<button type="button" data-filter-ben="${f}" class="filter-ben-btn px-3 py-1.5 rounded-xl text-xs font-semibold transition shrink-0 ${
-                    active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }">${labels[f]}</button>`;
-                }).join('')}
-              </div>
+              <!-- Targeted Merchant Offers -->
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Merchant Offers</h2>
+                    <p class="text-xs text-slate-500">Track temporary Amex / Chase / Capital One deals &amp; expiration dates</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" id="btn-open-paste-offers" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition shrink-0">
+                      + Paste Offers (AI)
+                    </button>
+                    <button type="button" id="btn-open-manual-offer" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-800 hover:bg-slate-200 transition shrink-0">
+                      + Manual
+                    </button>
+                  </div>
+                </div>
 
-              <!-- Benefits Cards -->
-              <div class="space-y-3">
-                ${benefitsListHtml}
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+                  <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    ${['all', 'active', 'soon', 'redeemed', 'expired'].map(f => {
+                      const labels = { all: 'All', active: 'Active', soon: 'Expiring Soon', redeemed: 'Redeemed', expired: 'Expired' };
+                      const active = state.offerFilter === f;
+                      return `<button type="button" data-filter-offer="${f}" class="filter-offer-btn px-2.5 py-1 rounded-xl text-xs font-semibold transition shrink-0 ${
+                        active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }">${labels[f]}</button>`;
+                    }).join('')}
+                  </div>
+
+                  <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 cursor-pointer select-none">
+                    <input type="checkbox" id="toggle-show-expirations" ${state.showOfferExpirations ? 'checked' : ''} class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                    <span>Show Expiration Dates</span>
+                  </label>
+                </div>
+
+                <div class="space-y-3">
+                  ${offersListHtml}
+                </div>
               </div>
             </div>
 
@@ -1668,7 +2439,6 @@
                 <p class="text-xs text-slate-500">Live dollar value for your <strong>${escapeHtml(val.prog.name)}</strong> balance</p>
               </div>
 
-              <!-- Spread Callout Banner -->
               <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-rose-50/60 border border-emerald-200 flex items-start gap-3">
                 <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5 font-bold text-sm">
                   &#10024;
@@ -1683,18 +2453,53 @@
                 </div>
               </div>
 
-              <!-- Ranked Tiers -->
               <div class="space-y-3">
                 ${tiersHtml}
               </div>
             </div>
           </section>
+
+          <!-- Combined Multi-Card Transfer Section also available at bottom of Single Card View -->
+          ${renderCombinedTransferSection()}
         `;
       }
 
       // -----------------------------------------------------------------------
-      // 8. EVENT BINDINGS FOR DYNAMIC VIEWS
+      // 9. EVENT BINDINGS FOR DYNAMIC VIEWS & COMBINED TRANSFER POOL
       // -----------------------------------------------------------------------
+      function bindCombinedPoolEvents() {
+        document.querySelectorAll('.toggle-pool-currency-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const cid = btn.dataset.togglePoolCurrency;
+            if (!cid) return;
+            if (state.excludedPoolCurrencies.includes(cid)) {
+              state.excludedPoolCurrencies = state.excludedPoolCurrencies.filter(x => x !== cid);
+            } else {
+              state.excludedPoolCurrencies.push(cid);
+            }
+            saveState();
+            renderApp();
+          });
+        });
+
+        document.getElementById('select-pool-bonus')?.addEventListener('change', (e) => {
+          state.poolBonusPct = Number(e.target.value) || 0;
+          saveState();
+          renderApp();
+        });
+
+        document.querySelectorAll('.pool-cat-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.poolCategoryFilter = btn.dataset.poolCat || 'all';
+            renderApp();
+          });
+        });
+
+        document.getElementById('btn-pool-save-now')?.addEventListener('click', () => {
+          saveState(true);
+        });
+      }
+
       function bindEmptyStateEvents() {
         document.getElementById('btn-empty-add')?.addEventListener('click', () => openAddCardModal());
         document.getElementById('btn-empty-sample')?.addEventListener('click', () => {
@@ -1708,15 +2513,30 @@
 
       function bindPortfolioEvents() {
         document.querySelectorAll('.inline-pts-input').forEach(inp => {
-          inp.addEventListener('change', (e) => {
+          // Auto-save silently while typing (debounced) so user never loses edits
+          inp.addEventListener('input', (e) => {
             const cardId = e.target.dataset.inlinePtsCard;
             const card = state.cards.find(c => c.id === cardId);
             if (!card) return;
             if (!card.pointsHistory) card.pointsHistory = {};
             card.pointsHistory[state.activeMonth] = Math.max(0, Math.round(Number(e.target.value) || 0));
-            saveState();
+            clearTimeout(autoSaveDebounceTimer);
+            autoSaveDebounceTimer = setTimeout(() => {
+              saveState(false);
+            }, 400);
+          });
+
+          // Full re-render + confirmation when finishing input
+          inp.addEventListener('change', (e) => {
+            clearTimeout(autoSaveDebounceTimer);
+            const cardId = e.target.dataset.inlinePtsCard;
+            const card = state.cards.find(c => c.id === cardId);
+            if (!card) return;
+            if (!card.pointsHistory) card.pointsHistory = {};
+            card.pointsHistory[state.activeMonth] = Math.max(0, Math.round(Number(e.target.value) || 0));
+            saveState(false);
             renderApp();
-            showToast(`Updated ${card.name} balance!`);
+            showToast(`Updated & synced ${card.name} balance!`);
           });
         });
 
@@ -1727,10 +2547,58 @@
             renderApp();
           });
         });
+
+        document.querySelectorAll('.move-card-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            moveCardByOffset(btn.dataset.moveCard, Number(btn.dataset.moveDir));
+          });
+        });
+
+        document.querySelectorAll('.portfolio-card-item').forEach(cardEl => {
+          cardEl.addEventListener('dragstart', (e) => {
+            draggedCardId = cardEl.dataset.dragCard;
+            cardEl.classList.add('opacity-60');
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', draggedCardId);
+            }
+          });
+          cardEl.addEventListener('dragend', () => {
+            draggedCardId = null;
+            document.querySelectorAll('.portfolio-card-item').forEach(el => {
+              el.classList.remove('opacity-60', 'card-drag-over');
+            });
+          });
+          cardEl.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (draggedCardId && draggedCardId !== cardEl.dataset.dragCard) {
+              cardEl.classList.add('card-drag-over');
+            }
+          });
+          cardEl.addEventListener('dragleave', () => {
+            cardEl.classList.remove('card-drag-over');
+          });
+          cardEl.addEventListener('drop', (e) => {
+            e.preventDefault();
+            cardEl.classList.remove('card-drag-over');
+            const targetId = cardEl.dataset.dragCard;
+            if (draggedCardId && targetId && draggedCardId !== targetId) {
+              reorderCardsById(draggedCardId, targetId);
+            }
+          });
+        });
+
+        bindCombinedPoolEvents();
       }
 
       function bindSingleCardEvents(card) {
-        // Switch loyalty currency
+        document.getElementById('btn-hero-move-left')?.addEventListener('click', () => {
+          moveCardByOffset(card.id, -1);
+        });
+        document.getElementById('btn-hero-move-right')?.addEventListener('click', () => {
+          moveCardByOffset(card.id, 1);
+        });
+
         document.getElementById('select-card-currency')?.addEventListener('change', (e) => {
           card.currencyId = e.target.value;
           saveState();
@@ -1738,21 +2606,28 @@
           showToast(`Updated points currency to ${getProgram(card.currencyId).name}`);
         });
 
-        // Open Edit Card Modal
         document.getElementById('btn-open-edit-card')?.addEventListener('click', () => {
           openEditCardModal(card);
         });
 
-        // Update single card points balance
-        document.getElementById('input-single-card-pts')?.addEventListener('change', (e) => {
+        const singlePtsInp = document.getElementById('input-single-card-pts');
+        singlePtsInp?.addEventListener('input', (e) => {
           if (!card.pointsHistory) card.pointsHistory = {};
           card.pointsHistory[state.activeMonth] = Math.max(0, Math.round(Number(e.target.value) || 0));
-          saveState();
+          clearTimeout(autoSaveDebounceTimer);
+          autoSaveDebounceTimer = setTimeout(() => {
+            saveState(false);
+          }, 400);
+        });
+        singlePtsInp?.addEventListener('change', (e) => {
+          clearTimeout(autoSaveDebounceTimer);
+          if (!card.pointsHistory) card.pointsHistory = {};
+          card.pointsHistory[state.activeMonth] = Math.max(0, Math.round(Number(e.target.value) || 0));
+          saveState(false);
           renderApp();
-          showToast(`Saved ${formatYmShort(state.activeMonth)} points balance!`);
+          showToast(`Saved & synced ${formatYmShort(state.activeMonth)} points!`);
         });
 
-        // Copy prior month balance
         document.getElementById('btn-copy-prev-pts')?.addEventListener('click', () => {
           const prevYm = shiftYm(state.activeMonth, -1);
           const prevVal = getCardPointsForMonth(card, prevYm);
@@ -1763,7 +2638,6 @@
           showToast(`Copied ${formatNumber(prevVal)} from ${formatYmShort(prevYm)}`);
         });
 
-        // Filter pills
         document.querySelectorAll('.filter-ben-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             state.benefitFilter = btn.dataset.filterBen;
@@ -1771,7 +2645,6 @@
           });
         });
 
-        // Toggle Benefit Claimed Checkmark
         document.querySelectorAll('.toggle-ben-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             const benId = btn.dataset.toggleBen;
@@ -1791,12 +2664,10 @@
           });
         });
 
-        // Open Add Benefit Modal
         document.getElementById('btn-open-add-benefit')?.addEventListener('click', () => {
           openBenefitModal(card.id, null);
         });
 
-        // Edit Benefit
         document.querySelectorAll('.edit-ben-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             const ben = (card.benefits || []).find(b => b.id === btn.dataset.editBen);
@@ -1804,7 +2675,6 @@
           });
         });
 
-        // Delete Benefit
         document.querySelectorAll('.del-ben-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             card.benefits = (card.benefits || []).filter(b => b.id !== btn.dataset.delBen);
@@ -1813,10 +2683,61 @@
             showToast('Benefit deleted', 'info');
           });
         });
+
+        document.getElementById('btn-open-paste-offers')?.addEventListener('click', () => {
+          openOfferModal(card.id, null, 'ai');
+        });
+
+        document.getElementById('btn-open-manual-offer')?.addEventListener('click', () => {
+          openOfferModal(card.id, null, 'manual');
+        });
+
+        document.querySelectorAll('.filter-offer-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.offerFilter = btn.dataset.filterOffer;
+            renderApp();
+          });
+        });
+
+        document.getElementById('toggle-show-expirations')?.addEventListener('change', (e) => {
+          state.showOfferExpirations = e.target.checked;
+          saveState();
+          renderApp();
+        });
+
+        document.querySelectorAll('.toggle-offer-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const offId = btn.dataset.toggleOffer;
+            const off = (card.offers || []).find(o => o.id === offId);
+            if (!off) return;
+            off.redeemed = !off.redeemed;
+            saveState();
+            renderApp();
+            showToast(off.redeemed ? `Marked "${off.title}" redeemed!` : `Marked "${off.title}" active`, off.redeemed ? 'success' : 'info');
+          });
+        });
+
+        document.querySelectorAll('.edit-offer-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const off = (card.offers || []).find(o => o.id === btn.dataset.editOffer);
+            if (off) openOfferModal(card.id, off, 'manual');
+          });
+        });
+
+        document.querySelectorAll('.del-offer-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            card.offers = (card.offers || []).filter(o => o.id !== btn.dataset.delOffer);
+            saveState();
+            renderApp();
+            showToast('Offer deleted', 'info');
+          });
+        });
+
+        bindCombinedPoolEvents();
       }
 
       // -----------------------------------------------------------------------
-      // 9. POPULATE & OPEN SPECIFIC MODALS
+      // 10. POPULATE & OPEN SPECIFIC MODALS
       // -----------------------------------------------------------------------
       function populateCurrencySelect(selectEl, selectedId) {
         if (!selectEl) return;
@@ -1869,11 +2790,101 @@
         openModal('modal-benefit');
       }
 
+      function setOfferModalTab(mode) {
+        if (mode === 'manual') {
+          document.getElementById('tab-offer-manual').className = 'px-4 py-2 text-xs sm:text-sm font-bold border-b-2 border-indigo-600 text-indigo-600';
+          document.getElementById('tab-offer-ai').className = 'px-4 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+          document.getElementById('form-offer-manual').classList.remove('hidden');
+          document.getElementById('panel-offer-ai').classList.add('hidden');
+        } else {
+          document.getElementById('tab-offer-ai').className = 'px-4 py-2 text-xs sm:text-sm font-bold border-b-2 border-indigo-600 text-indigo-600';
+          document.getElementById('tab-offer-manual').className = 'px-4 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+          document.getElementById('panel-offer-ai').classList.remove('hidden');
+          document.getElementById('form-offer-manual').classList.add('hidden');
+        }
+      }
+
+      function openOfferModal(cardId, offer, initialMode = 'ai') {
+        document.getElementById('off-card-id').value = cardId;
+        pendingParsedOffers = [];
+        document.getElementById('input-raw-offers-text').value = '';
+        document.getElementById('offer-parse-feedback').classList.add('hidden');
+        document.getElementById('offer-preview-container').classList.add('hidden');
+
+        const tabsEl = document.getElementById('offer-modal-tabs');
+        const delBtn = document.getElementById('btn-delete-offer');
+
+        if (offer) {
+          document.getElementById('modal-offer-title').textContent = 'Edit Merchant Offer';
+          tabsEl.classList.add('hidden');
+          setOfferModalTab('manual');
+          document.getElementById('off-id').value = offer.id;
+          document.getElementById('off-title').value = offer.title;
+          document.getElementById('off-amount').value = offer.amount ?? 0;
+          document.getElementById('off-expires').value = offer.expiresAt || '';
+          document.getElementById('off-category').value = offer.category || 'Shopping';
+          document.getElementById('off-redeemed').checked = Boolean(offer.redeemed);
+          document.getElementById('off-notes').value = offer.notes || '';
+          delBtn.classList.remove('hidden');
+        } else {
+          document.getElementById('modal-offer-title').textContent = 'Add Merchant Offers';
+          tabsEl.classList.remove('hidden');
+          setOfferModalTab(initialMode);
+          document.getElementById('off-id').value = '';
+          document.getElementById('off-title').value = '';
+          document.getElementById('off-amount').value = '15';
+          document.getElementById('off-expires').value = '';
+          document.getElementById('off-category').value = 'Shopping';
+          document.getElementById('off-redeemed').checked = false;
+          document.getElementById('off-notes').value = '';
+          delBtn.classList.add('hidden');
+        }
+        openModal('modal-offer');
+      }
+
       // -----------------------------------------------------------------------
-      // 10. GEMINI AI CARD LOOKUP
+      // 11. SHARED GEMINI MULTI-MODEL CALLER (WITH FALLBACK CHAIN)
+      // -----------------------------------------------------------------------
+      async function callGeminiPrompt(promptText) {
+        const apiKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+        if (!apiKey) {
+          throw new Error('NO_API_KEY');
+        }
+
+        const modelsToTry = [
+          'gemini-3.5-flash-lite',
+          'gemini-3.1-flash-lite',
+          'gemini-3-flash-preview',
+          'gemini-3.8-flash'
+        ];
+        let res = null;
+        let lastErrBody = '';
+        for (const modelName of modelsToTry) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: promptText }] }]
+            })
+          });
+          if (res.ok) break;
+          lastErrBody = await res.text();
+          if (res.status !== 404 && res.status !== 429) break;
+        }
+
+        if (!res || !res.ok) {
+          throw new Error(`Gemini API HTTP ${res ? res.status : 'ERR'}: ${lastErrBody.slice(0, 140)}`);
+        }
+
+        const data = await res.json();
+        return data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+      }
+
+      // -----------------------------------------------------------------------
+      // 12. GEMINI AI CARD LOOKUP & AI OFFER PASTE-TO-PARSE
       // -----------------------------------------------------------------------
       async function runGeminiCardLookup(cardQuery) {
-        const apiKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
         const feedbackEl = document.getElementById('ai-lookup-feedback');
         const previewEl = document.getElementById('ai-preview-container');
         const btnLabel = document.getElementById('ai-lookup-btn-label');
@@ -1881,13 +2892,6 @@
 
         if (!cardQuery) {
           showToast('Enter a credit card name first.', 'error');
-          return;
-        }
-
-        if (!apiKey) {
-          feedbackEl.className = 'p-3.5 rounded-xl text-xs bg-amber-50 border border-amber-200 text-amber-900';
-          feedbackEl.innerHTML = '<strong>API Key Needed:</strong> Click <strong>API &amp; Sync</strong> in the top header and paste your free Google AI Studio Gemini API key first—or switch to the <strong>Manual Entry</strong> tab above.';
-          feedbackEl.classList.remove('hidden');
           return;
         }
 
@@ -1916,35 +2920,7 @@ Return ONLY a valid JSON object (no markdown fences) with this exact structure:
 Include all recurring statement credits and annual/semi-annual/quarterly/monthly dollar perks. Set frequency strictly to one of: "monthly", "quarterly", "semiannual", "annual". Set amount to the per-period dollar amount.`;
 
         try {
-          const modelsToTry = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite',
-  'gemini-3-flash-preview',
-  'gemini-3.8-flash'
-];
-let res = null;
-let lastErrBody = '';
-for (const modelName of modelsToTry) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }]
-    })
-  });
-  if (res.ok) break;
-  lastErrBody = await res.text();
-  if (res.status !== 404 && res.status !== 429) break;
-}
-
-if (!res || !res.ok) {
-  throw new Error(`Gemini API HTTP ${res ? res.status : 'ERR'}: ${lastErrBody.slice(0, 140)}`);
-}
-
-
-          const data = await res.json();
-          const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+          const rawText = await callGeminiPrompt(prompt);
           const jsonMatch = rawText.match(/\{[\s\S]*\}/);
           if (!jsonMatch) throw new Error('Could not parse structured card data from AI response.');
 
@@ -1967,10 +2943,10 @@ if (!res || !res.ok) {
               category: b.category || 'Benefit',
               instructions: b.instructions || '',
               claimedPeriods: {}
-            }))
+            })),
+            offers: []
           };
 
-          // Render preview
           document.getElementById('ai-prev-issuer').textContent = pendingAiCard.issuer;
           document.getElementById('ai-prev-name').textContent = pendingAiCard.name;
           document.getElementById('ai-prev-fee').textContent = `$${pendingAiCard.annualFee}`;
@@ -1992,8 +2968,13 @@ if (!res || !res.ok) {
           previewEl.classList.remove('hidden');
         } catch (err) {
           console.error(err);
-          feedbackEl.className = 'p-3.5 rounded-xl text-xs bg-rose-50 border border-rose-200 text-rose-800';
-          feedbackEl.textContent = `Lookup error: ${err.message}. Check your Gemini API key in API & Sync or use Manual Entry.`;
+          if (err.message === 'NO_API_KEY') {
+            feedbackEl.className = 'p-3.5 rounded-xl text-xs bg-amber-50 border border-amber-200 text-amber-900';
+            feedbackEl.innerHTML = '<strong>API Key Needed:</strong> Click <strong>API &amp; Sync</strong> in the top header and paste your free Google AI Studio Gemini API key first—or switch to the <strong>Manual Entry</strong> tab above.';
+          } else {
+            feedbackEl.className = 'p-3.5 rounded-xl text-xs bg-rose-50 border border-rose-200 text-rose-800';
+            feedbackEl.textContent = `Lookup error: ${err.message}. Check your Gemini API key in API & Sync or use Manual Entry.`;
+          }
           feedbackEl.classList.remove('hidden');
         } finally {
           btn.disabled = false;
@@ -2001,8 +2982,92 @@ if (!res || !res.ok) {
         }
       }
 
+      async function runGeminiOfferParse(rawOfferText) {
+        const feedbackEl = document.getElementById('offer-parse-feedback');
+        const previewEl = document.getElementById('offer-preview-container');
+        const btnLabel = document.getElementById('offer-parse-btn-label');
+        const btn = document.getElementById('btn-run-offer-parse');
+
+        if (!rawOfferText) {
+          showToast('Paste some copied offer text first.', 'error');
+          return;
+        }
+
+        btn.disabled = true;
+        btnLabel.textContent = 'Extracting...';
+        feedbackEl.classList.add('hidden');
+        previewEl.classList.add('hidden');
+
+        const prompt = `Extract all credit card merchant offers from the pasted text below.
+Return ONLY a valid JSON array (no markdown fences) where each item has this structure:
+[
+  {
+    "title": "Merchant Name — Short Offer Summary (e.g., Best Buy — $15 Back on $100+)",
+    "amount": 15,
+    "expiresAt": "YYYY-MM-DD or empty string if no expiration date is mentioned",
+    "category": "one of: Shopping, Dining, Travel, Gas & Transit, Groceries, Entertainment, Wireless & Bills",
+    "notes": "Key terms or minimum spend details"
+  }
+]
+Today's date is ${new Date().toISOString().slice(0, 10)}. If an expiration date lacks a year, infer the next upcoming occurrence. Set amount to the max dollar savings/cashback (or 0 if percentage-only with no cap stated).
+
+Pasted text:
+${rawOfferText}`;
+
+        try {
+          const rawText = await callGeminiPrompt(prompt);
+          const arrMatch = rawText.match(/\[[\s\S]*\]/);
+          if (!arrMatch) throw new Error('Could not extract offers list from AI response.');
+
+          const parsedList = JSON.parse(arrMatch[0]);
+          if (!Array.isArray(parsedList) || parsedList.length === 0) {
+            throw new Error('No offers found in the pasted text.');
+          }
+
+          pendingParsedOffers = parsedList.map((o, idx) => ({
+            id: `off_${Date.now()}_${idx}`,
+            title: String(o.title || 'Merchant Offer').trim(),
+            amount: Math.max(0, Number(o.amount) || 0),
+            expiresAt: /^\d{4}-\d{2}-\d{2}$/.test(String(o.expiresAt || '').trim()) ? String(o.expiresAt).trim() : '',
+            category: o.category || 'Shopping',
+            notes: String(o.notes || '').trim(),
+            redeemed: false
+          }));
+
+          document.getElementById('offer-preview-count').textContent = `${pendingParsedOffers.length} offer${pendingParsedOffers.length > 1 ? 's' : ''} ready`;
+          document.getElementById('offer-preview-list').innerHTML = pendingParsedOffers.map(o => {
+            const meta = getOfferExpiryMeta(o.expiresAt);
+            return `
+              <div class="p-3 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-2 text-xs">
+                <div>
+                  <div class="font-bold text-slate-900">${escapeHtml(o.title)}</div>
+                  ${o.notes ? `<div class="text-slate-500 mt-0.5">${escapeHtml(o.notes)}</div>` : ''}
+                  ${meta ? `<span class="inline-block mt-1 px-2 py-0.5 rounded-md text-[10px] font-semibold ${meta.badgeClass}">${escapeHtml(meta.label)}</span>` : '<span class="inline-block mt-1 text-[10px] text-slate-400">No expiration date</span>'}
+                </div>
+                ${o.amount > 0 ? `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-mono-num font-bold shrink-0">+$${o.amount}</span>` : ''}
+              </div>
+            `;
+          }).join('');
+
+          previewEl.classList.remove('hidden');
+        } catch (err) {
+          console.error(err);
+          if (err.message === 'NO_API_KEY') {
+            feedbackEl.className = 'p-3.5 rounded-xl text-xs bg-amber-50 border border-amber-200 text-amber-900';
+            feedbackEl.innerHTML = '<strong>API Key Needed:</strong> Add your Gemini API key in <strong>API &amp; Sync</strong> first—or switch to the <strong>Manual Single Offer</strong> tab above.';
+          } else {
+            feedbackEl.className = 'p-3.5 rounded-xl text-xs bg-rose-50 border border-rose-200 text-rose-800';
+            feedbackEl.textContent = `Extraction error: ${err.message}`;
+          }
+          feedbackEl.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+          btnLabel.textContent = 'Extract Offers with AI';
+        }
+      }
+
       // -----------------------------------------------------------------------
-      // 11. OPTIONAL FIREBASE REALTIME DATABASE SYNC
+      // 13. OPTIONAL FIREBASE REALTIME DATABASE SYNC
       // -----------------------------------------------------------------------
       function loadScriptOnce(src) {
         return new Promise((resolve, reject) => {
@@ -2034,14 +3099,13 @@ if (!res || !res.ok) {
             const remoteData = snapshot.val();
             if (remoteData && Array.isArray(remoteData.cards)) {
               isRemoteUpdate = true;
-              state.cards = remoteData.cards;
+              state.cards = normalizeCards(remoteData.cards);
               saveState();
               renderApp();
               isRemoteUpdate = false;
             }
           });
 
-          // If remote is empty, seed it with current local cards
           const snap = await firebaseRef.once('value');
           if (!snap.exists() && state.cards.length > 0) {
             await firebaseRef.set({ cards: state.cards, updatedAt: new Date().toISOString() });
@@ -2050,6 +3114,7 @@ if (!res || !res.ok) {
           document.getElementById('firebase-conn-badge').textContent = 'Connected';
           document.getElementById('firebase-conn-badge').className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800';
           updateStatusIndicators();
+          updateSavedBadge();
           if (showFeedback) showToast('Connected to Firebase Cloud Sync!');
         } catch (err) {
           console.error('Firebase sync error:', err);
@@ -2060,7 +3125,7 @@ if (!res || !res.ok) {
       }
 
       // -----------------------------------------------------------------------
-      // 12. GENERATE IPHONE APPLE TOUCH ICON
+      // 14. GENERATE IPHONE APPLE TOUCH ICON
       // -----------------------------------------------------------------------
       function generateAppleTouchIcon() {
         try {
@@ -2088,19 +3153,16 @@ if (!res || !res.ok) {
 
           const link = document.getElementById('apple-touch-icon-link');
           if (link) link.href = canvas.toDataURL('image/png');
-        } catch (e) {
-          // Ignore canvas errors in restricted environments
-        }
+        } catch (e) {}
       }
 
       // -----------------------------------------------------------------------
-      // 13. INITIALIZE & BIND ALL STATIC HEADER + MODAL LISTENERS
+      // 15. INITIALIZE & BIND ALL STATIC HEADER + MODAL LISTENERS
       // -----------------------------------------------------------------------
       function init() {
         generateAppleTouchIcon();
         loadState();
 
-        // Populate saved settings fields
         const savedKey = localStorage.getItem(GEMINI_KEY_STORAGE) || '';
         document.getElementById('input-gemini-key').value = savedKey;
 
@@ -2116,7 +3178,13 @@ if (!res || !res.ok) {
         } catch (e) {}
 
         updateStatusIndicators();
+        updateSavedBadge();
         renderApp();
+
+        // Explicit Save & Sync button in header
+        document.getElementById('btn-force-save-sync').addEventListener('click', () => {
+          saveState(true);
+        });
 
         // Month navigation
         document.getElementById('btn-prev-month').addEventListener('click', () => {
@@ -2169,7 +3237,7 @@ if (!res || !res.ok) {
           }
           localStorage.setItem(GEMINI_KEY_STORAGE, val);
           updateStatusIndicators();
-          showToast('Gemini API Key saved! Live AI card lookups are ready.');
+          showToast('Gemini API Key saved! Live AI lookups are ready.');
         });
 
         document.getElementById('btn-clear-gemini-key').addEventListener('click', () => {
@@ -2204,6 +3272,7 @@ if (!res || !res.ok) {
           document.getElementById('firebase-conn-badge').textContent = 'Disconnected';
           document.getElementById('firebase-conn-badge').className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600';
           updateStatusIndicators();
+          updateSavedBadge();
           showToast('Disconnected from Firebase sync.', 'info');
         });
 
@@ -2234,7 +3303,7 @@ if (!res || !res.ok) {
             try {
               const parsed = JSON.parse(ev.target.result);
               if (!Array.isArray(parsed.cards)) throw new Error('Invalid backup format');
-              state.cards = parsed.cards;
+              state.cards = normalizeCards(parsed.cards);
               state.selectedView = 'portfolio';
               saveState();
               renderApp();
@@ -2328,7 +3397,6 @@ if (!res || !res.ok) {
           pendingAiCard = null;
         });
 
-        // Add Card Modal: Manual Form Submit
         document.getElementById('form-add-manual').addEventListener('submit', (e) => {
           e.preventDefault();
           const newCard = {
@@ -2341,7 +3409,8 @@ if (!res || !res.ok) {
             pointsHistory: {
               [state.activeMonth]: Math.max(0, Math.round(Number(document.getElementById('man-card-points').value) || 0))
             },
-            benefits: []
+            benefits: [],
+            offers: []
           };
           state.cards.push(newCard);
           state.selectedView = newCard.id;
@@ -2424,6 +3493,81 @@ if (!res || !res.ok) {
           renderApp();
           closeModal('modal-benefit');
           showToast('Benefit deleted.', 'info');
+        });
+
+        // Merchant Offer Modal: Tabs, AI Extract & Manual Save/Delete
+        document.getElementById('tab-offer-ai').addEventListener('click', () => setOfferModalTab('ai'));
+        document.getElementById('tab-offer-manual').addEventListener('click', () => setOfferModalTab('manual'));
+
+        document.getElementById('btn-sample-offers-paste').addEventListener('click', () => {
+          document.getElementById('input-raw-offers-text').value =
+            `Best Buy — Spend $100 or more, earn $15 back. Expires 12/31/2026\n` +
+            `ExxonMobil — Earn 10% back on fuel purchases, up to $8 back. Exp 01/15/2027\n` +
+            `Chewy.com — Get $20 back when you spend $75+`;
+        });
+
+        document.getElementById('btn-run-offer-parse').addEventListener('click', () => {
+          runGeminiOfferParse(document.getElementById('input-raw-offers-text').value.trim());
+        });
+
+        document.getElementById('btn-confirm-parsed-offers').addEventListener('click', () => {
+          const cardId = document.getElementById('off-card-id').value;
+          const card = state.cards.find(c => c.id === cardId);
+          if (!card || pendingParsedOffers.length === 0) return;
+          if (!card.offers) card.offers = [];
+          card.offers.unshift(...pendingParsedOffers);
+          const count = pendingParsedOffers.length;
+          pendingParsedOffers = [];
+          saveState();
+          renderApp();
+          closeModal('modal-offer');
+          showToast(`Added ${count} merchant offer${count > 1 ? 's' : ''} to ${card.name}!`);
+        });
+
+        document.getElementById('form-offer-manual').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const cardId = document.getElementById('off-card-id').value;
+          const offId = document.getElementById('off-id').value;
+          const card = state.cards.find(c => c.id === cardId);
+          if (!card) return;
+          if (!card.offers) card.offers = [];
+
+          const updatedFields = {
+            title: document.getElementById('off-title').value.trim(),
+            amount: Math.max(0, Number(document.getElementById('off-amount').value) || 0),
+            expiresAt: document.getElementById('off-expires').value.trim(),
+            category: document.getElementById('off-category').value,
+            redeemed: document.getElementById('off-redeemed').checked,
+            notes: document.getElementById('off-notes').value.trim()
+          };
+
+          if (offId) {
+            const existing = card.offers.find(o => o.id === offId);
+            if (existing) Object.assign(existing, updatedFields);
+            showToast('Updated merchant offer!');
+          } else {
+            card.offers.unshift({
+              id: `off_${Date.now()}`,
+              ...updatedFields
+            });
+            showToast('Added merchant offer!');
+          }
+
+          saveState();
+          renderApp();
+          closeModal('modal-offer');
+        });
+
+        document.getElementById('btn-delete-offer').addEventListener('click', () => {
+          const cardId = document.getElementById('off-card-id').value;
+          const offId = document.getElementById('off-id').value;
+          const card = state.cards.find(c => c.id === cardId);
+          if (!card) return;
+          card.offers = (card.offers || []).filter(o => o.id !== offId);
+          saveState();
+          renderApp();
+          closeModal('modal-offer');
+          showToast('Offer deleted.', 'info');
         });
       }
 
