@@ -1916,20 +1916,32 @@ Return ONLY a valid JSON object (no markdown fences) with this exact structure:
 Include all recurring statement credits and annual/semi-annual/quarterly/monthly dollar perks. Set frequency strictly to one of: "monthly", "quarterly", "semiannual", "annual". Set amount to the per-period dollar amount.`;
 
         try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              tools: [{ google_search: {} }]
-            })
-          });
+          const modelsToTry = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-3.8-flash'
+];
+let res = null;
+let lastErrBody = '';
+for (const modelName of modelsToTry) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }]
+    })
+  });
+  if (res.ok) break;
+  lastErrBody = await res.text();
+  if (res.status !== 404 && res.status !== 429) break;
+}
 
-          if (!res.ok) {
-            const errBody = await res.text();
-            throw new Error(`Gemini API HTTP ${res.status}: ${errBody.slice(0, 140)}`);
-          }
+if (!res || !res.ok) {
+  throw new Error(`Gemini API HTTP ${res ? res.status : 'ERR'}: ${lastErrBody.slice(0, 140)}`);
+}
+
 
           const data = await res.json();
           const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
