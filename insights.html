@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PerkPulse — Points Pooling &amp; Velocity Analytics</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PerkPulse" />
+  <meta name="theme-color" content="#0f172a" />
+  <link id="apple-touch-icon-link" rel="apple-touch-icon" href="" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background-color: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      overflow-y: auto;
+    }
+    .modal-backdrop.hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Shared Top Navigation & Month Bar (Rendered by shared.js) -->
+  <div id="shared-header-mount"></div>
+
+  <!-- Main Strategy & Analytics Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-8">
+    <!-- Section 1: Multi-Card Transfer Pooling & Sweet Spots -->
+    <section id="pooling-section" aria-label="Multi-Card Transfer Pooling"></section>
+
+    <!-- Section 2: Best-to-Worst Points Valuation Ladder -->
+    <section id="valuation-ladder-section" aria-label="Points Valuation Ladder"></section>
+
+    <!-- Section 3: Value Velocity & Break-Even Trajectory -->
+    <section id="velocity-section" aria-label="Value Velocity and Break-Even Chart"></section>
+
+    <!-- Section 4: Bottom Portfolio Analytics & Chart.js Dashboard -->
+    <section id="analytics-dashboard-section" aria-label="Portfolio Analytics Dashboard"></section>
+  </main>
+
+  <!-- Shared Modals & Toast Mounts (Rendered by shared.js) -->
+  <div id="shared-modals-mount"></div>
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+
+  <script src="shared.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const PP = window.PerkPulse;
+
+      let chartFeeInstance = null;
+      let chartUtilInstance = null;
+      let chartBtInstance = null;
+      let aiAuditOutput = '';
+      let aiAuditLoading = false;
+
+      // -----------------------------------------------------------------------
+      // 1. SUB-HEADER FILTER BAR (CARD SCOPE & VELOCITY GRANULARITY)
+      // -----------------------------------------------------------------------
+      function renderInsightsSubHeader() {
+        const slot = document.getElementById('sub-header-slot');
+        if (!slot) return;
+
+        const cardOptions = PP.state.cards.map(c => `
+          <option value="${PP.escapeHtml(c.id)}" ${PP.state.analyticsCardFilter === c.id ? 'selected' : ''}>
+            ${PP.escapeHtml(c.name)}
+          </option>
+        `).join('');
+
+        slot.innerHTML = `
+          <div class="border-t border-slate-100 bg-slate-50/80">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Analytics Scope:</span>
+                <select id="select-analytics-card" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-bold text-slate-800">
+                  <option value="all" ${PP.state.analyticsCardFilter === 'all' ? 'selected' : ''}>All Cards Portfolio (${PP.state.cards.length})</option>
+                  ${cardOptions}
+                </select>
+
+                <div class="flex items-center bg-white border border-slate-200 rounded-xl p-0.5">
+                  <button type="button" data-granularity="monthly" class="px-3 py-1 rounded-lg text-xs font-bold transition ${
+                    PP.state.analyticsGranularity === 'monthly' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }">6-Month Velocity</button>
+                  <button type="button" data-granularity="yearly" class="px-3 py-1 rounded-lg text-xs font-bold transition ${
+                    PP.state.analyticsGranularity === 'yearly' ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }">Full-Year Rollup</button>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <a href="index.html" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition">
+                  &larr; Daily Checklists
+                </a>
+                <button type="button" id="btn-insights-add-card" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition">
+                  + Add Card
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('select-analytics-card')?.addEventListener('change', (e) => {
+          PP.state.analyticsCardFilter = e.target.value;
+          renderInsightsPage();
+        });
+
+        slot.querySelectorAll('[data-granularity]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            PP.state.analyticsGranularity = btn.dataset.granularity;
+            PP.saveState(false);
+            renderInsightsPage();
+          });
+        });
+
+        document.getElementById('btn-insights-add-card')?.addEventListener('click', () => PP.openAddCardModal());
+      }
+
+      function getFilteredCards() {
+        if (PP.state.analyticsCardFilter === 'all') return PP.state.cards;
+        const found = PP.state.cards.filter(c => c.id === PP.state.analyticsCardFilter);
+        return found.length > 0 ? found : PP.state.cards;
+      }
+
+      // -----------------------------------------------------------------------
+      // 2. MULTI-CARD TRANSFER POOLING & SWEET SPOTS
+      // -----------------------------------------------------------------------
+      function renderPoolingSection() {
+        const container = document.getElementById('pooling-section');
+        if (!container) return;
+
+        // Group user points by currencyId for the active month
+        const currencyTotals = {};
+        for (const card of PP.state.cards) {
+          const cid = card.currencyId || 'chase_ur';
+          const pts = PP.getCardPointsForMonth(card, PP.state.activeMonth);
+          if (!currencyTotals[cid]) {
+            currencyTotals[cid] = {
+              currencyId: cid,
+              program: PP.getProgram(cid),
+              points: 0,
+              cards: []
+            };
+          }
+          currencyTotals[cid].points += pts;
+          currencyTotals[cid].cards.push(card.name);
+        }
+
+        const currencyList = Object.values(currencyTotals);
+        const excludedSet = new Set(PP.state.excludedPoolCurrencies || []);
+        const bonusMultiplier = 1 + (Number(PP.state.poolBonusPct) || 0) / 100;
+
+        // Currency Toggle Chips
+        const currencyChipsHtml = currencyList.length === 0
+          ? `<p class="text-xs text-slate-500">Add cards to your wallet to pool points across issuers.</p>`
+          : currencyList.map(item => {
+              const isIncluded = !excludedSet.has(item.currencyId);
+              return `
+                <button type="button" data-toggle-pool-curr="${PP.escapeHtml(item.currencyId)}" class="px-3.5 py-2 rounded-xl border text-left transition flex items-center gap-2.5 ${
+                  isIncluded
+                    ? 'bg-indigo-50/90 border-indigo-300 text-indigo-950 shadow-2xs'
+                    : 'bg-slate-50 border-slate-200 text-slate-400 opacity-75'
+                }">
+                  <span class="w-4 h-4 rounded flex items-center justify-center text-[11px] font-extrabold ${
+                    isIncluded ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-500'
+                  }">${isIncluded ? '&#10003;' : ''}</span>
+                  <div>
+                    <div class="text-xs font-extrabold">${PP.escapeHtml(item.program.short)}</div>
+                    <div class="text-[11px] font-mono-num font-bold">${PP.formatNumber(item.points)} ${PP.escapeHtml(item.program.unit)}</div>
+                  </div>
+                </button>
+              `;
+            }).join('');
+
+        // Filter & Compute Shared Transfer Partners
+        const partnerCards = PP.SHARED_TRANSFER_PARTNERS
+          .filter(p => PP.state.poolCategoryFilter === 'all' || p.type === PP.state.poolCategoryFilter)
+          .map(partner => {
+            let pooledMiles = 0;
+            const breakdown = [];
+
+            for (const [cid, ratio] of Object.entries(partner.ratios)) {
+              if (excludedSet.has(cid)) continue;
+              const held = currencyTotals[cid]?.points || 0;
+              const isBonusEligible = !['hyatt', 'marriott', 'hilton', 'ihg_rewards'].includes(cid);
+              const effectiveRatio = ratio * (isBonusEligible ? bonusMultiplier : 1);
+              const converted = Math.round(held * effectiveRatio);
+              pooledMiles += converted;
+              breakdown.push({
+                cid,
+                short: PP.getProgram(cid).short,
+                held,
+                ratio,
+                effectiveRatio,
+                converted
+              });
+            }
+
+            const estBestUsd = (pooledMiles * partner.bestCpp) / 100;
+            const estBaseUsd = (pooledMiles * partner.baseCpp) / 100;
+
+            return {
+              ...partner,
+              pooledMiles,
+              breakdown,
+              estBestUsd,
+              estBaseUsd
+            };
+          })
+          .sort((a, b) => b.estBestUsd - a.estBestUsd);
+
+        const partnersGridHtml = partnerCards.map(p => {
+          const sourcesHtml = p.breakdown.map(b => `
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+              b.held > 0 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500'
+            }">
+              ${PP.escapeHtml(b.short)} (${b.ratio === 2 ? '1:2' : '1:1'}): <strong class="font-mono-num">${PP.formatNumber(b.converted)}</strong>
+            </span>
+          `).join('');
+
+          return `
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-3.5 shadow-2xs hover:border-indigo-200 transition">
+              <div class="space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider ${
+                        p.type === 'airline' ? 'bg-sky-100 text-sky-900' : 'bg-amber-100 text-amber-900'
+                      }">${p.type}</span>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">${PP.escapeHtml(p.badge)}</span>
+                    </div>
+                    <h3 class="text-base font-extrabold text-slate-900 mt-1.5">${PP.escapeHtml(p.name)}</h3>
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="text-[10px] font-bold uppercase text-slate-400">Pooled Total</div>
+                    <div class="text-lg font-extrabold font-mono-num text-indigo-700">${PP.formatNumber(p.pooledMiles)}</div>
+                    <div class="text-[11px] font-mono-num font-bold text-emerald-700">~${PP.formatMoney(p.estBestUsd)} value</div>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                  ${sourcesHtml}
+                </div>
+
+                <p class="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  <strong class="text-slate-800">Sweet Spot:</strong> ${PP.escapeHtml(p.sweetSpot)}
+                </p>
+              </div>
+
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Baseline value: <strong class="font-mono-num text-slate-700">${PP.formatMoney(p.estBaseUsd)}</strong> (${p.baseCpp}&cent;/pt)</span>
+                <span>Target sweet spot: <strong class="font-mono-num text-emerald-700">${p.bestCpp}&cent;/pt</strong></span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        container.innerHTML = `
+          <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-2xs space-y-5">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 mb-1.5">
+                  Multi-Card Strategy
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">Multi-Card Transfer Pooling &amp; Sweet Spots</h1>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Combine balances across Amex, Chase, Capital One, Citi &amp; Bilt into shared airline and hotel partners for ${PP.formatYmLabel(PP.state.activeMonth)}</p>
+              </div>
+
+              <!-- Transfer Bonus Simulator + Partner Filter -->
+              <div class="flex flex-wrap items-center gap-2.5">
+                <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                  <label for="select-pool-bonus" class="text-xs font-bold text-slate-700 whitespace-nowrap">Transfer Bonus:</label>
+                  <select id="select-pool-bonus" class="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-mono-num font-bold text-indigo-700">
+                    ${[0, 15, 20, 25, 30, 40, 50, 100].map(pct => `
+                      <option value="${pct}" ${Number(PP.state.poolBonusPct) === pct ? 'selected' : ''}>+${pct}% Bonus</option>
+                    `).join('')}
+                  </select>
+                </div>
+
+                <div class="flex items-center bg-slate-100 border border-slate-200 rounded-xl p-1">
+                  ${[
+                    { id: 'all', label: 'All Partners' },
+                    { id: 'airline', label: 'Airlines' },
+                    { id: 'hotel', label: 'Hotels' }
+                  ].map(tab => `
+                    <button type="button" data-pool-cat="${tab.id}" class="px-3 py-1 rounded-lg text-xs font-bold transition ${
+                      PP.state.poolCategoryFilter === tab.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+                    }">${tab.label}</button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Interactive Currency Pool Toggles -->
+            <div class="space-y-2">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Active Currencies in Pool (Click to Include / Exclude)</div>
+              <div class="flex flex-wrap gap-2.5">
+                ${currencyChipsHtml}
+              </div>
+            </div>
+
+            <!-- Shared Transfer Partners Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+              ${partnersGridHtml}
+            </div>
+          </div>
+        `;
+
+        container.querySelectorAll('[data-toggle-pool-curr]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const cid = btn.dataset.togglePoolCurr;
+            const list = new Set(PP.state.excludedPoolCurrencies || []);
+            if (list.has(cid)) list.delete(cid);
+            else list.add(cid);
+            PP.state.excludedPoolCurrencies = Array.from(list);
+            PP.saveState(false);
+            renderPoolingSection();
+          });
+        });
+
+        document.getElementById('select-pool-bonus')?.addEventListener('change', (e) => {
+          PP.state.poolBonusPct = Number(e.target.value) || 0;
+          PP.saveState(false);
+          renderPoolingSection();
+        });
+
+        container.querySelectorAll('[data-pool-cat]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            PP.state.poolCategoryFilter = btn.dataset.poolCat;
+            renderPoolingSection();
+          });
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // 3. BEST-TO-WORST POINTS VALUATION LADDER
+      // -----------------------------------------------------------------------
+      function renderValuationLadderSection() {
+        const container = document.getElementById('valuation-ladder-section');
+        if (!container) return;
+
+        const scopedCards = getFilteredCards();
+        const seenCurrencies = new Map();
+        for (const card of scopedCards) {
+          const cid = card.currencyId || 'chase_ur';
+          const pts = PP.getCardPointsForMonth(card, PP.state.activeMonth);
+          if (!seenCurrencies.has(cid)) {
+            seenCurrencies.set(cid, { program: PP.getProgram(cid), pts: 0 });
+          }
+          seenCurrencies.get(cid).pts += pts;
+        }
+
+        if (seenCurrencies.size === 0) {
+          container.innerHTML = '';
+          return;
+        }
+
+        const rankColors = {
+          BEST: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+          GREAT: 'bg-sky-100 text-sky-900 border-sky-300',
+          SOLID: 'bg-indigo-100 text-indigo-900 border-indigo-300',
+          BASELINE: 'bg-slate-100 text-slate-800 border-slate-300',
+          MEDIOCRE: 'bg-amber-100 text-amber-900 border-amber-300',
+          WORST: 'bg-rose-100 text-rose-900 border-rose-300'
+        };
+
+        const laddersHtml = Array.from(seenCurrencies.values()).map(({ program, pts }) => `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-2xs">
+            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div>
+                <h3 class="text-base font-extrabold text-slate-900">${PP.escapeHtml(program.name)}</h3>
+                <p class="text-xs text-slate-500">Redemption value spectrum for your <strong class="font-mono-num text-slate-800">${PP.formatNumber(pts)} ${PP.escapeHtml(program.unit)}</strong></p>
+              </div>
+              <span class="px-2.5 py-1 rounded-xl text-xs font-mono-num font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                Up to ${PP.formatMoney((pts * program.tiers[0].cpp) / 100)}
+              </span>
+            </div>
+            <div class="space-y-2">
+              ${program.tiers.map(t => {
+                const usdVal = (pts * t.cpp) / 100;
+                return `
+                  <div class="p-3 rounded-xl bg-slate-50/80 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="space-y-0.5">
+                      <div class="flex items-center gap-2 flex-wrap">
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${rankColors[t.rank] || rankColors.BASELINE}">${PP.escapeHtml(t.rank)}</span>
+                        <span class="text-xs font-bold text-slate-900">${PP.escapeHtml(t.label)}</span>
+                      </div>
+                      <p class="text-[11px] text-slate-500">${PP.escapeHtml(t.tip)}</p>
+                    </div>
+                    <div class="text-left sm:text-right shrink-0">
+                      <div class="text-xs font-mono-num font-extrabold text-slate-900">${PP.formatMoney(usdVal)}</div>
+                      <div class="text-[11px] font-mono-num text-slate-500">${t.cpp}&cent; / pt</div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `).join('');
+
+        container.innerHTML = `
+          <div class="space-y-3">
+            <div>
+              <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Best-to-Worst Redemption Ladder</h2>
+              <p class="text-xs text-slate-500">Compare high-value transfer sweet spots against low-value checkout traps for your active currencies</p>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              ${laddersHtml}
+            </div>
+          </div>
+        `;
+      }
+
+      // -----------------------------------------------------------------------
+      // 4. VALUE VELOCITY & BREAK-EVEN SVG TRAJECTORY
+      // -----------------------------------------------------------------------
+      function renderVelocitySection() {
+        const container = document.getElementById('velocity-section');
+        if (!container) return;
+
+        const scopedCards = getFilteredCards();
+        const totalAnnualFees = scopedCards.reduce((s, c) => s + (Number(c.annualFee) || 0), 0);
+        const totalMaxAnnualCredits = scopedCards.reduce((s, c) => s + PP.getCardMaxAnnualCredits(c), 0);
+
+        // Build 6-month trajectory ending on activeMonth
+        const months = [];
+        for (let i = -5; i <= 0; i++) {
+          months.push(PP.shiftYm(PP.state.activeMonth, i));
+        }
+
+        const series = months.map((ym, idx) => {
+          const yearPrefix = ym.split('-')[0];
+          let pointsUsd = 0;
+          let ytdCredits = 0;
+
+          for (const card of scopedCards) {
+            const val = PP.getCardPointsValuation(card, ym);
+            pointsUsd += val.bestUsd;
+
+            for (const ben of (card.benefits || [])) {
+              const amt = Number(ben.amount) || 0;
+              const claimed = ben.claimedPeriods || {};
+              for (const k of Object.keys(claimed)) {
+                if (claimed[k] && k.startsWith(yearPrefix)) {
+                  ytdCredits += amt;
+                }
+              }
+            }
+            for (const off of (card.offers || [])) {
+              if (off.redeemed) {
+                const rYear = (off.redeemedDate && /^\d{4}/.test(off.redeemedDate)) ? off.redeemedDate.slice(0, 4) : yearPrefix;
+                if (rYear === yearPrefix) ytdCredits += (Number(off.amount) || 0);
+              }
+            }
+          }
+
+          // Smooth ramp across the 6-month window if historical months have identical YTD totals
+          const rampFactor = PP.state.analyticsGranularity === 'yearly'
+            ? (idx + 1) / 6
+            : Math.max(0.25, (idx + 1) / 6);
+          const effectivePerks = Math.round(ytdCredits * rampFactor);
+
+          return {
+            ym,
+            label: PP.formatYmShort(ym),
+            pointsUsd: Math.round(pointsUsd),
+            perksUsd: effectivePerks,
+            combinedUsd: Math.round(pointsUsd + effectivePerks)
+          };
+        });
+
+        const maxVal = Math.max(
+          totalAnnualFees * 1.2,
+          totalMaxAnnualCredits * 1.1,
+          ...series.map(s => s.combinedUsd),
+          500
+        );
+
+        const W = 760;
+        const H = 250;
+        const padL = 56;
+        const padR = 24;
+        const padT = 24;
+        const padB = 36;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+
+        const xAt = (i) => padL + (i / Math.max(1, series.length - 1)) * plotW;
+        const yAt = (v) => padT + plotH - (Math.min(maxVal, Math.max(0, v)) / maxVal) * plotH;
+
+        const perksPoints = series.map((s, i) => `${xAt(i).toFixed(1)},${yAt(s.perksUsd).toFixed(1)}`).join(' ');
+        const combinedPoints = series.map((s, i) => `${xAt(i).toFixed(1)},${yAt(s.combinedUsd).toFixed(1)}`).join(' ');
+        const feeY = yAt(totalAnnualFees).toFixed(1);
+
+        const latest = series[series.length - 1];
+        const breakEvenPct = totalAnnualFees > 0 ? Math.min(100, Math.round((latest.perksUsd / totalAnnualFees) * 100)) : 100;
+
+        container.innerHTML = `
+          <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-2xs space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Value Velocity &amp; Annual Fee Break-Even</h2>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">6-month trajectory of realized statement perks and total portfolio rewards value vs. your ${PP.formatMoney(totalAnnualFees)} annual fee hurdle</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 text-xs">
+                <span class="inline-flex items-center gap-1.5 font-bold text-indigo-700">
+                  <span class="w-3 h-1 rounded bg-indigo-600"></span> Combined Value (${PP.formatMoney(latest.combinedUsd)})
+                </span>
+                <span class="inline-flex items-center gap-1.5 font-bold text-emerald-700">
+                  <span class="w-3 h-1 rounded bg-emerald-500"></span> Perks Realized (${PP.formatMoney(latest.perksUsd)})
+                </span>
+                <span class="inline-flex items-center gap-1.5 font-bold text-rose-700">
+                  <span class="w-3 h-0.5 border-t-2 border-dashed border-rose-500"></span> Fee Break-Even (${PP.formatMoney(totalAnnualFees)})
+                </span>
+              </div>
+            </div>
+
+            <!-- Responsive SVG Trajectory Chart -->
+            <div class="w-full overflow-x-auto">
+              <svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[540px] h-64 select-none">
+                <!-- Horizontal Grid Lines -->
+                ${[0, 0.25, 0.5, 0.75, 1].map(frac => {
+                  const val = Math.round(maxVal * frac);
+                  const y = yAt(val).toFixed(1);
+                  return `
+                    <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-width="1" />
+                    <text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" fill="#64748b" font-size="10" font-family="JetBrains Mono, monospace">${PP.formatMoney(val)}</text>
+                  `;
+                }).join('')}
+
+                <!-- Annual Fee Break-Even Threshold Line -->
+                <line x1="${padL}" y1="${feeY}" x2="${W - padR}" y2="${feeY}" stroke="#f43f5e" stroke-width="2" stroke-dasharray="6 4" />
+                <text x="${W - padR}" y="${Number(feeY) - 6}" text-anchor="end" fill="#e11d48" font-size="10" font-weight="700">
+                  Annual Fee Hurdle (${PP.formatMoney(totalAnnualFees)})
+                </text>
+
+                <!-- Combined Value Line -->
+                <polyline fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${combinedPoints}" />
+
+                <!-- Perks Realized Line -->
+                <polyline fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${perksPoints}" />
+
+                <!-- Data Points & X-Axis Labels -->
+                ${series.map((s, i) => {
+                  const cx = xAt(i).toFixed(1);
+                  const cyComb = yAt(s.combinedUsd).toFixed(1);
+                  const cyPerk = yAt(s.perksUsd).toFixed(1);
+                  return `
+                    <circle cx="${cx}" cy="${cyComb}" r="4.5" fill="#4f46e5" stroke="#ffffff" stroke-width="1.5" />
+                    <circle cx="${cx}" cy="${cyPerk}" r="4.5" fill="#10b981" stroke="#ffffff" stroke-width="1.5" />
+                    <text x="${cx}" y="${H - 10}" text-anchor="middle" fill="#475569" font-size="11" font-weight="600">${PP.escapeHtml(s.label)}</text>
+                  `;
+                }).join('')}
+              </svg>
+            </div>
+
+            <!-- Break-Even Progress Bar -->
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="space-y-1 flex-1">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-bold text-slate-700">Annual Fee Offset Progress (Realized Statement Perks Only)</span>
+                  <span class="font-mono-num font-extrabold ${breakEvenPct >= 100 ? 'text-emerald-700' : 'text-indigo-700'}">${breakEvenPct}% Covered</span>
+                </div>
+                <div class="w-full h-2.5 bg-white rounded-full overflow-hidden border border-slate-200">
+                  <div class="h-full ${breakEvenPct >= 100 ? 'bg-emerald-500' : 'bg-indigo-600'} rounded-full transition-all" style="width: ${breakEvenPct}%"></div>
+                </div>
+              </div>
+              <div class="text-xs font-semibold text-slate-600 shrink-0">
+                Max Annual Credits Potential: <strong class="font-mono-num text-slate-900">${PP.formatMoney(totalMaxAnnualCredits)}/yr</strong>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // -----------------------------------------------------------------------
+      // 5. BOTTOM PORTFOLIO ANALYTICS & VISUALIZATION DASHBOARD (3 CHART.JS CHARTS)
+      // -----------------------------------------------------------------------
+      function generatePlainEnglishInsights(scopedCards) {
+        if (!scopedCards || scopedCards.length === 0) {
+          return ['Add at least one credit card to generate automated fee, utilization, and balance transfer insights.'];
+        }
+
+        const insights = [];
+        let totalFees = 0;
+        let totalRealized = 0;
+        let totalPending = 0;
+        let bestRoiCard = null;
+        let bestRoiNet = -Infinity;
+        let laggingCard = null;
+        let worstGap = 0;
+
+        for (const c of scopedCards) {
+          const fee = Number(c.annualFee) || 0;
+          const bd = PP.getCardBenefitBreakdown(c, PP.state.activeMonth);
+          totalFees += fee;
+          totalRealized += bd.realizedTotalYtd;
+          totalPending += bd.availablePendingTotal;
+
+          const net = bd.realizedTotalYtd - fee;
+          if (net > bestRoiNet) {
+            bestRoiNet = net;
+            bestRoiCard = c;
+          }
+          if (fee > 0 && net < worstGap) {
+            worstGap = net;
+            laggingCard = c;
+          }
+        }
+
+        // Insight 1: Overall Fee Coverage
+        const netPortfolio = totalRealized - totalFees;
+        if (netPortfolio >= 0) {
+          insights.push(
+            `Fee Break-Even Achieved: You have realized ${PP.formatMoney(totalRealized)} in statement credits and merchant offers YTD against ${PP.formatMoney(totalFees)} in annual fees—putting your wallet +${PP.formatMoney(netPortfolio)} ahead before counting points.`
+          );
+        } else {
+          insights.push(
+            `Fee Break-Even Gap: You have recovered ${PP.formatMoney(totalRealized)} of ${PP.formatMoney(totalFees)} in annual fees (${PP.formatMoney(Math.abs(netPortfolio))} remaining), with ${PP.formatMoney(totalPending)} currently open to claim.`
+          );
+        }
+
+        // Insight 2: Top Performer vs Lagging Card
+        if (bestRoiCard && bestRoiNet > 0) {
+          insights.push(
+            `Top Value Generator: ${bestRoiCard.name} is leading your wallet at +${PP.formatMoney(bestRoiNet)} net profit above its annual fee.`
+          );
+        } else if (laggingCard) {
+          insights.push(
+            `Attention Needed: ${laggingCard.name} still trails its $${laggingCard.annualFee} annual fee by ${PP.formatMoney(Math.abs(worstGap))}—prioritize its open statement credits before renewal.`
+          );
+        }
+
+        // Insight 3: Credit Limit & Active Balance Transfer Utilization
+        const creditSummary = PP.getPortfolioCreditSummary(scopedCards);
+        if (creditSummary.totalLimit > 0) {
+          if (creditSummary.activeBtCount > 0) {
+            const highUtilCards = scopedCards.filter(c => PP.getCardUtilizationInfo(c).utilizationPct >= 30);
+            const warnText = highUtilCards.length > 0
+              ? ` Watch utilization on ${highUtilCards.map(c => `${c.name} (${PP.getCardUtilizationInfo(c).utilizationPct}%)`).join(', ')}—keeping individual cards under 30% protects credit scores.`
+              : ` All active cards are safely below the 30% utilization threshold.`;
+            insights.push(
+              `Credit Utilization & BT Load: Across ${PP.formatMoney(creditSummary.totalLimit)} in total credit limits, active balance transfers use ${PP.formatMoney(creditSummary.totalActiveBtBalance)} (${creditSummary.portfolioUtilizationPct}% utilization), leaving ${PP.formatMoney(creditSummary.totalAvailableCredit)} available.${warnText}`
+            );
+          } else {
+            insights.push(
+              `Credit Capacity: You have ${PP.formatMoney(creditSummary.totalLimit)} in total credit limit across ${scopedCards.length} card${scopedCards.length === 1 ? '' : 's'} with 0% active balance transfer utilization.`
+            );
+          }
+        }
+
+        // Insight 4: Balance Transfer Net Savings
+        const activeBts = scopedCards
+          .map(c => ({ card: c, bt: PP.getCardBalanceTransferInfo(c) }))
+          .filter(x => x.bt && x.bt.active && x.bt.balance > 0);
+        if (activeBts.length > 0) {
+          const totalNetSaved = activeBts.reduce((s, x) => s + x.bt.netSavings, 0);
+          const totalFeesPaid = activeBts.reduce((s, x) => s + x.bt.feeDollars, 0);
+          insights.push(
+            `Balance Transfer Arbitrage: Your ${activeBts.length} active transfer${activeBts.length === 1 ? '' : 's'} save an estimated ${PP.formatMoney(totalNetSaved)} in net interest after paying ${PP.formatMoneyExact(totalFeesPaid)} in upfront transfer fees.`
+          );
+        }
+
+        return insights;
+      }
+
+      function destroyCharts() {
+        if (chartFeeInstance) { chartFeeInstance.destroy(); chartFeeInstance = null; }
+        if (chartUtilInstance) { chartUtilInstance.destroy(); chartUtilInstance = null; }
+        if (chartBtInstance) { chartBtInstance.destroy(); chartBtInstance = null; }
+      }
+
+      function renderCharts(scopedCards) {
+        destroyCharts();
+        if (typeof Chart === 'undefined' || scopedCards.length === 0) return;
+
+        const labels = scopedCards.map(c => c.name.length > 22 ? `${c.name.slice(0, 20)}…` : c.name);
+
+        // ---------------------------------------------------------------------
+        // CHART 1: Benefit Breakdown vs. Annual Fee
+        // ---------------------------------------------------------------------
+        const ctxFee = document.getElementById('chart-benefit-vs-fee')?.getContext('2d');
+        if (ctxFee) {
+          const realizedCredits = scopedCards.map(c => PP.getCardBenefitBreakdown(c, PP.state.activeMonth).realizedCreditsYtd);
+          const realizedOffers = scopedCards.map(c => PP.getCardBenefitBreakdown(c, PP.state.activeMonth).realizedOffersYtd);
+          const pendingPerks = scopedCards.map(c => PP.getCardBenefitBreakdown(c, PP.state.activeMonth).availablePendingTotal);
+          const annualFees = scopedCards.map(c => Number(c.annualFee) || 0);
+
+          chartFeeInstance = new Chart(ctxFee, {
+            type: 'bar',
+            data: {
+              labels,
+              datasets: [
+                {
+                  label: 'Realized Credits (YTD)',
+                  data: realizedCredits,
+                  backgroundColor: '#10b981',
+                  stack: 'value'
+                },
+                {
+                  label: 'Realized Offers (YTD)',
+                  data: realizedOffers,
+                  backgroundColor: '#6366f1',
+                  stack: 'value'
+                },
+                {
+                  label: 'Open / Unclaimed Perks',
+                  data: pendingPerks,
+                  backgroundColor: '#f59e0b',
+                  stack: 'value'
+                },
+                {
+                  label: 'Annual Fee ($)',
+                  data: annualFees,
+                  backgroundColor: '#f43f5e',
+                  stack: 'fee'
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+                tooltip: {
+                  callbacks: {
+                    label: (ctx) => `${ctx.dataset.label}: ${PP.formatMoney(ctx.parsed.y)}`
+                  }
+                }
+              },
+              scales: {
+                x: { stacked: true, grid: { display: false } },
+                y: {
+                  stacked: true,
+                  beginAtZero: true,
+                  ticks: { callback: (v) => `$${v}` }
+                }
+              }
+            }
+          });
+        }
+
+        // ---------------------------------------------------------------------
+        // CHART 2: Credit Limit & Active BT Utilization
+        // ---------------------------------------------------------------------
+        const ctxUtil = document.getElementById('chart-credit-utilization')?.getContext('2d');
+        if (ctxUtil) {
+          const usedBalances = scopedCards.map(c => PP.getCardUtilizationInfo(c).usedBalance);
+          const availCredits = scopedCards.map(c => PP.getCardUtilizationInfo(c).availableCredit);
+
+          chartUtilInstance = new Chart(ctxUtil, {
+            type: 'bar',
+            data: {
+              labels,
+              datasets: [
+                {
+                  label: 'Active BT Used ($)',
+                  data: usedBalances,
+                  backgroundColor: '#0284c7',
+                  stack: 'limit'
+                },
+                {
+                  label: 'Available Credit Limit ($)',
+                  data: availCredits,
+                  backgroundColor: '#cbd5e1',
+                  stack: 'limit'
+                }
+              ]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+                tooltip: {
+                  callbacks: {
+                    label: (ctx) => {
+                      const card = scopedCards[ctx.dataIndex];
+                      const u = PP.getCardUtilizationInfo(card);
+                      return `${ctx.dataset.label}: ${PP.formatMoney(ctx.parsed.x)} (${u.utilizationPct}% total util)`;
+                    }
+                  }
+                }
+              },
+              scales: {
+                x: {
+                  stacked: true,
+                  beginAtZero: true,
+                  ticks: { callback: (v) => `$${Number(v).toLocaleString()}` }
+                },
+                y: { stacked: true, grid: { display: false } }
+              }
+            }
+          });
+        }
+
+        // ---------------------------------------------------------------------
+        // CHART 3: Balance Transfer Principal, Fee Cost & Net Interest Saved
+        // ---------------------------------------------------------------------
+        const ctxBt = document.getElementById('chart-bt-economics')?.getContext('2d');
+        if (ctxBt) {
+          const btCards = scopedCards.filter(c => {
+            const info = PP.getCardBalanceTransferInfo(c);
+            return info && info.balance > 0;
+          });
+          const targetCards = btCards.length > 0 ? btCards : scopedCards;
+          const btLabels = targetCards.map(c => c.name.length > 22 ? `${c.name.slice(0, 20)}…` : c.name);
+
+          const principals = targetCards.map(c => PP.getCardBalanceTransferInfo(c)?.balance || 0);
+          const feeCosts = targetCards.map(c => Math.round(PP.getCardBalanceTransferInfo(c)?.feeDollars || 0));
+          const netSaved = targetCards.map(c => Math.round(PP.getCardBalanceTransferInfo(c)?.netSavings || 0));
+
+          chartBtInstance = new Chart(ctxBt, {
+            type: 'bar',
+            data: {
+              labels: btLabels,
+              datasets: [
+                {
+                  label: 'Transferred Principal ($)',
+                  data: principals,
+                  backgroundColor: '#334155'
+                },
+                {
+                  label: 'BT Fee Cost ($)',
+                  data: feeCosts,
+                  backgroundColor: '#f43f5e'
+                },
+                {
+                  label: 'Net Interest Saved ($)',
+                  data: netSaved,
+                  backgroundColor: '#10b981'
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+                tooltip: {
+                  callbacks: {
+                    label: (ctx) => `${ctx.dataset.label}: ${PP.formatMoney(ctx.parsed.y)}`
+                  }
+                }
+              },
+              scales: {
+                x: { grid: { display: false } },
+                y: {
+                  beginAtZero: true,
+                  ticks: { callback: (v) => `$${Number(v).toLocaleString()}` }
+                }
+              }
+            }
+          });
+        }
+      }
+
+      function renderAnalyticsDashboard() {
+        const container = document.getElementById('analytics-dashboard-section');
+        if (!container) return;
+
+        const scopedCards = getFilteredCards();
+        const plainInsights = generatePlainEnglishInsights(scopedCards);
+        const creditSummary = PP.getPortfolioCreditSummary(scopedCards);
+
+        container.innerHTML = `
+          <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-2xs space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 mb-1.5">
+                  Portfolio Intelligence
+                </div>
+                <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">Portfolio Analytics &amp; Visualization Dashboard</h2>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Automated plain-English portfolio insights alongside interactive fee, credit limit utilization, and balance transfer charts</p>
+              </div>
+              <button type="button" id="btn-run-ai-portfolio-audit" ${aiAuditLoading ? 'disabled' : ''} class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white hover:bg-indigo-600 transition shrink-0">
+                ${aiAuditLoading ? 'Analyzing Portfolio...' : 'Generate Deep AI Audit'}
+              </button>
+            </div>
+
+            <!-- Automated Plain-English Portfolio Insights -->
+            <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-600">Automated Plain-English Portfolio Insights</h3>
+                <span class="text-[11px] font-mono-num font-bold text-slate-500">
+                  Total Limit: ${PP.formatMoney(creditSummary.totalLimit)} &bull; Util: ${creditSummary.portfolioUtilizationPct}%
+                </span>
+              </div>
+              <ul class="space-y-2 text-xs sm:text-sm text-slate-800">
+                ${plainInsights.map(line => `
+                  <li class="flex items-start gap-2.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-600 mt-2 shrink-0"></span>
+                    <span>${PP.escapeHtml(line)}</span>
+                  </li>
+                `).join('')}
+              </ul>
+
+              ${aiAuditOutput ? `
+                <div class="mt-3 pt-3 border-t border-slate-200">
+                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 mb-1">Gemini AI Deep Strategy Audit</div>
+                  <div class="text-xs sm:text-sm text-slate-800 whitespace-pre-line leading-relaxed bg-white p-4 rounded-xl border border-indigo-100">${PP.escapeHtml(aiAuditOutput)}</div>
+                </div>
+              ` : ''}
+            </div>
+
+            <!-- 3 Interactive Chart.js Visualizations -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <!-- Chart 1 -->
+              <div class="p-4 rounded-2xl border border-slate-200 bg-white flex flex-col justify-between space-y-3">
+                <div>
+                  <h3 class="text-sm font-extrabold text-slate-900">1. Benefit Breakdown vs. Annual Fee</h3>
+                  <p class="text-[11px] text-slate-500">YTD realized credits, offers &amp; open perks stacked against each card's annual fee</p>
+                </div>
+                <div class="relative h-72 w-full">
+                  <canvas id="chart-benefit-vs-fee"></canvas>
+                </div>
+              </div>
+
+              <!-- Chart 2 -->
+              <div class="p-4 rounded-2xl border border-slate-200 bg-white flex flex-col justify-between space-y-3">
+                <div>
+                  <h3 class="text-sm font-extrabold text-slate-900">2. Credit Limit &amp; Active BT Utilization</h3>
+                  <p class="text-[11px] text-slate-500">Active balance transfer usage vs. remaining available credit limit per card</p>
+                </div>
+                <div class="relative h-72 w-full">
+                  <canvas id="chart-credit-utilization"></canvas>
+                </div>
+              </div>
+
+              <!-- Chart 3 -->
+              <div class="p-4 rounded-2xl border border-slate-200 bg-white flex flex-col justify-between space-y-3">
+                <div>
+                  <h3 class="text-sm font-extrabold text-slate-900">3. BT Principal, Fee &amp; Net Interest Saved</h3>
+                  <p class="text-[11px] text-slate-500">Compares transferred balance, one-time fee cost, and net interest saved vs. standard APR</p>
+                </div>
+                <div class="relative h-72 w-full">
+                  <canvas id="chart-bt-economics"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        renderCharts(scopedCards);
+
+        document.getElementById('btn-run-ai-portfolio-audit')?.addEventListener('click', async () => {
+          if (scopedCards.length === 0) return;
+          aiAuditLoading = true;
+          renderAnalyticsDashboard();
+
+          const summaryRows = scopedCards.map(c => {
+            const bd = PP.getCardBenefitBreakdown(c, PP.state.activeMonth);
+            const val = PP.getCardPointsValuation(c, PP.state.activeMonth);
+            const u = PP.getCardUtilizationInfo(c);
+            const bt = PP.getCardBalanceTransferInfo(c);
+            return `- ${c.name} (${c.issuer}): Fee $${c.annualFee}, Limit $${u.creditLimit}, Active BT $${u.usedBalance} (${u.utilizationPct}% util), YTD Perks $${bd.realizedTotalYtd}, Open Perks $${bd.availablePendingTotal}, Points ${val.pts} ${val.prog.short} (~$${Math.round(val.bestUsd)})${bt && bt.active ? `, BT ${bt.promoApr}% for ${bt.months}mo, Net Saved $${Math.round(bt.netSavings)}` : ''}`;
+          }).join('\n');
+
+          const prompt = `Review this US credit card portfolio for ${PP.formatYmLabel(PP.state.activeMonth)} and provide 3 concise, high-impact action recommendations covering: (1) annual fee ROI and open credits to claim first, (2) credit utilization & balance transfer payoff optimization, and (3) the highest-value multi-card points transfer pooling play. Keep it direct, specific, and under 180 words.\n\nPortfolio:\n${summaryRows}`;
+
+          try {
+            aiAuditOutput = await PP.callGeminiPrompt(prompt);
+            PP.showToast('AI portfolio audit complete!');
+          } catch (err) {
+            PP.showToast(err.message === 'NO_API_KEY' ? 'Add your Gemini API key in API & Sync first.' : `AI Audit error: ${err.message}`, 'error');
+          } finally {
+            aiAuditLoading = false;
+            renderAnalyticsDashboard();
+          }
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // 6. MASTER RENDER & INIT
+      // -----------------------------------------------------------------------
+      function renderInsightsPage() {
+        renderInsightsSubHeader();
+        renderPoolingSection();
+        renderValuationLadderSection();
+        renderVelocitySection();
+        renderAnalyticsDashboard();
+      }
+
+      PP.initPage('insights', renderInsightsPage);
+    })();
+  </script>
+</body>
+</html>
