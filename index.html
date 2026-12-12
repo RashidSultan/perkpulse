@@ -2015,43 +2015,56 @@ ${rawText}
    });
  }
 
- async function pushToFirebase() {
-   const cfg = getFirebaseConfig();
-   if (!cfg || !cfg.url) return;
-   try {
-     await fetch(`${cfg.url}/cards.json`, {
-       method: 'PUT',
-       headers: { 'Content-Type': 'application/json' },
-       body: JSON.stringify(walletCards)
-     });
-   } catch (err) {
-     console.warn('Firebase push failed:', err);
-   }
- }
+     let cloudSyncReady = false;
 
- async function pullOrPushFirebase() {
-   const cfg = getFirebaseConfig();
-   if (!cfg || !cfg.url) return;
-   try {
-     const res = await fetch(`${cfg.url}/cards.json`);
-     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-     const data = await res.json();
-     const rawCards = Array.isArray(data)
-       ? data.filter(Boolean)
-       : (data && typeof data === 'object' ? Object.values(data).filter(v => v && v.name) : []);
+    async function pushToFirebase() {
+      const cfg = getFirebaseConfig();
+      if (!cfg || !cfg.url || !cfg.room) return;
+      // Safety guard: never push until initial cloud pull has completed and wallet is non-empty
+      if (!cloudSyncReady || !Array.isArray(walletCards) || walletCards.length === 0) return;
+      try {
+        await fetch(`${cfg.url}/perkpulse_rooms/${encodeURIComponent(cfg.room)}/cards.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(walletCards)
+        });
+      } catch (err) {
+        console.warn('Firebase push failed:', err);
+      }
+    }
 
-     if (rawCards.length > 0) {
-       walletCards = rawCards.map(migrateLegacyCard);
-       saveWallet(false);
-       renderDashboard();
-       showToast(`Loaded ${walletCards.length} cards from Firebase!`);
-       return;
-     }
-   } catch (err) {
-     console.error('Firebase sync error:', err);
-     showToast('Firebase sync error — check Rules', 'rose');
-   }
- }
+    async function pullOrPushFirebase() {
+      const cfg = getFirebaseConfig();
+      if (!cfg || !cfg.url || !cfg.room) {
+        cloudSyncReady = true;
+        return;
+      }
+      try {
+        const res = await fetch(`${cfg.url}/perkpulse_rooms/${encodeURIComponent(cfg.room)}/cards.json`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const rawCards = Array.isArray(data)
+          ? data.filter(Boolean)
+          : (data && typeof data === 'object' ? Object.values(data).filter(v => v && v.name) : []);
+
+        if (rawCards.length > 0) {
+          walletCards = rawCards.map(migrateLegacyCard);
+          saveWallet(false);
+          renderDashboard();
+          cloudSyncReady = true;
+          showToast(`Loaded ${walletCards.length} cards from ${cfg.room}!`);
+          return;
+        }
+        // Only unlock pushing if the cloud room is genuinely empty (null)
+        if (data === null) {
+          cloudSyncReady = true;
+        }
+      } catch (err) {
+        console.error('Firebase sync error:', err);
+        showToast('Firebase sync error — cloud write locked for safety', 'rose');
+      }
+    }
+
 
 
     // UI Helpers
