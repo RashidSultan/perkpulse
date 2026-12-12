@@ -169,7 +169,7 @@
       <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
         <div>
           <h2 class="text-lg font-bold">API Key &amp; Cross-Device Sync Settings</h2>
-          <p class="text-xs text-slate-300">Enable live card/offer lookups on GitHub Pages &amp; real-time cloud sync</p>
+          <p class="text-xs text-slate-300">Enable live card/offer/balance-transfer lookups &amp; real-time cloud sync</p>
         </div>
         <button type="button" data-close-modal="modal-settings" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -186,7 +186,7 @@
             </a>
           </div>
           <p class="text-xs text-slate-500">
-            Stored privately in your browser's <code class="bg-slate-100 px-1 py-0.5 rounded">localStorage</code>. Powers <strong>+ Add Card (AI Lookup)</strong> and <strong>+ Paste Offers (AI)</strong>.
+            Stored privately in your browser's <code class="bg-slate-100 px-1 py-0.5 rounded">localStorage</code>. Powers <strong>+ Add Card (AI Lookup)</strong>, <strong>+ Paste Offers (AI)</strong>, and <strong>Parse Offer with Gemini</strong> (Balance Transfers).
           </p>
           <div class="flex gap-2">
             <input type="password" id="input-gemini-key" placeholder="Paste AIzaSy... key here" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono-num focus:outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -212,7 +212,7 @@
             <span id="firebase-conn-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">Disconnected</span>
           </div>
           <p class="text-xs text-slate-500">
-            Want checkmarks, card order, merchant offers, and combined points on your iPhone to appear immediately on your MacBook Air? Enter the same Firebase Realtime Database details and <strong>Sync Room Passphrase</strong> on both devices.
+            Want checkmarks, card order, merchant offers, balance transfers, and combined points on your iPhone to appear immediately on your MacBook Air? Enter the same Firebase Realtime Database details and <strong>Sync Room Passphrase</strong> on both devices.
           </p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -304,14 +304,14 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- MODAL 3: ADD CARD (AI LOOKUP + MANUAL ENTRY TABS)                     -->
+  <!-- MODAL 3: ADD CARD (AI LOOKUP + MANUAL ENTRY + BALANCE TRANSFER PARSER)-->
   <!-- ===================================================================== -->
   <div id="modal-add-card" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden my-auto">
       <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
         <div>
           <h2 class="text-lg font-bold">Add Credit Card to Wallet</h2>
-          <p class="text-xs text-slate-300">Fetch recurring perks automatically with Gemini AI or add a card manually</p>
+          <p class="text-xs text-slate-300">Fetch recurring perks with Gemini AI, add manually &amp; parse Balance Transfer promos</p>
         </div>
         <button type="button" data-close-modal="modal-add-card" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -327,7 +327,8 @@
         </button>
       </div>
 
-      <div id="panel-add-ai" class="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+      <!-- TAB A: AI Card Lookup -->
+      <div id="panel-add-ai" class="p-6 space-y-4 max-h-[78vh] overflow-y-auto">
         <div class="flex flex-col sm:flex-row gap-2">
           <input type="text" id="input-ai-card-name" placeholder="e.g., American Express Platinum Card" class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           <button type="button" id="btn-run-ai-lookup" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition shrink-0 flex items-center justify-center gap-2">
@@ -367,7 +368,58 @@
 
           <div class="space-y-2">
             <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Fetched Recurring Credits &amp; Perks</h4>
-            <div id="ai-prev-benefits-list" class="space-y-2 max-h-56 overflow-y-auto pr-1"></div>
+            <div id="ai-prev-benefits-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+          </div>
+
+          <!-- Balance Transfer Offer & Active Usage Tracking (AI Tab) -->
+          <div class="p-4 rounded-xl bg-sky-50/60 border border-sky-200 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-sky-900">Balance Transfer Offer &amp; Active Usage (Optional)</span>
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 text-sky-800">Gemini AI Parser</span>
+            </div>
+            <textarea id="ai-bt-raw-text" rows="2" placeholder="Paste raw email or mailer promotional terms (e.g., 0% Intro APR on balance transfers for 18 months when transferred by 03/31/2027, 3% transfer fee, 22.99% variable APR thereafter)..." class="w-full px-3 py-2 rounded-xl border border-sky-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+            <div class="flex items-center justify-between gap-2">
+              <span id="ai-bt-feedback" class="text-[11px] font-semibold text-sky-900"></span>
+              <button type="button" id="btn-parse-ai-bt" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-sky-700 text-white hover:bg-sky-800 transition shrink-0">
+                <span id="ai-bt-btn-label">Parse Offer with Gemini</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Offer Expiration Date</label>
+                <input type="date" id="ai-bt-expires" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Transfer Fee (%)</label>
+                <input type="number" id="ai-bt-fee-pct" step="0.1" min="0" placeholder="3.0" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Promo APR (%)</label>
+                <input type="number" id="ai-bt-promo-apr" step="0.01" min="0" placeholder="0" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Duration (Months)</label>
+                <input type="number" id="ai-bt-months" step="1" min="0" placeholder="18" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+              </div>
+              <div class="col-span-2 sm:col-span-2">
+                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Standard Comparison APR (%)</label>
+                <input type="number" id="ai-bt-std-apr" step="0.01" min="0" placeholder="22.99" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+              </div>
+            </div>
+            <div class="pt-2 border-t border-sky-200/70 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+              <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer pb-1.5">
+                <input type="checkbox" id="ai-bt-active" class="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
+                <span>Active Transfer In Use</span>
+              </label>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Transferred Balance ($)</label>
+                <input type="number" id="ai-bt-balance" step="1" min="0" placeholder="5000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-1">Transfer Date</label>
+                <input type="date" id="ai-bt-transfer-date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+              </div>
+            </div>
           </div>
 
           <div class="flex justify-end gap-2 pt-2">
@@ -379,7 +431,8 @@
         </div>
       </div>
 
-      <form id="form-add-manual" class="hidden p-6 space-y-4">
+      <!-- TAB B: Manual Card Entry -->
+      <form id="form-add-manual" class="hidden p-6 space-y-4 max-h-[78vh] overflow-y-auto">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1">Card Name *</label>
@@ -417,6 +470,58 @@
             </select>
           </div>
         </div>
+
+        <!-- Balance Transfer Offer & Active Usage Tracking (Manual Tab) -->
+        <div class="p-4 rounded-xl bg-sky-50/60 border border-sky-200 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-sky-900">Balance Transfer Offer &amp; Active Usage (Optional)</span>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 text-sky-800">Gemini AI Parser</span>
+          </div>
+          <textarea id="man-bt-raw-text" rows="2" placeholder="Paste raw email or mailer promotional terms and click Parse Offer with Gemini..." class="w-full px-3 py-2 rounded-xl border border-sky-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+          <div class="flex items-center justify-between gap-2">
+            <span id="man-bt-feedback" class="text-[11px] font-semibold text-sky-900"></span>
+            <button type="button" id="btn-parse-man-bt" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-sky-700 text-white hover:bg-sky-800 transition shrink-0">
+              <span id="man-bt-btn-label">Parse Offer with Gemini</span>
+            </button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Offer Expiration Date</label>
+              <input type="date" id="man-bt-expires" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Transfer Fee (%)</label>
+              <input type="number" id="man-bt-fee-pct" step="0.1" min="0" placeholder="3.0" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Promo APR (%)</label>
+              <input type="number" id="man-bt-promo-apr" step="0.01" min="0" placeholder="0" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Duration (Months)</label>
+              <input type="number" id="man-bt-months" step="1" min="0" placeholder="18" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+            <div class="col-span-2 sm:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Standard Comparison APR (%)</label>
+              <input type="number" id="man-bt-std-apr" step="0.01" min="0" placeholder="22.99" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+          </div>
+          <div class="pt-2 border-t border-sky-200/70 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+            <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer pb-1.5">
+              <input type="checkbox" id="man-bt-active" class="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
+              <span>Active Transfer In Use</span>
+            </label>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Transferred Balance ($)</label>
+              <input type="number" id="man-bt-balance" step="1" min="0" placeholder="5000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Transfer Date</label>
+              <input type="date" id="man-bt-transfer-date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+          </div>
+        </div>
+
         <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
           <button type="button" data-close-modal="modal-add-card" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
           <button type="submit" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white hover:bg-slate-800">Add Card</button>
@@ -426,18 +531,21 @@
   </div>
 
   <!-- ===================================================================== -->
-  <!-- MODAL 4: EDIT EXISTING CREDIT CARD                                    -->
+  <!-- MODAL 4: EDIT EXISTING CREDIT CARD + BALANCE TRANSFER TRACKING        -->
   <!-- ===================================================================== -->
   <div id="modal-edit-card" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden my-auto">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full overflow-hidden my-auto">
       <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-        <h2 class="text-lg font-bold">Edit Credit Card</h2>
+        <div>
+          <h2 class="text-lg font-bold">Edit Credit Card &amp; Balance Transfer</h2>
+          <p class="text-xs text-slate-300">Update card details, renewal date, or parse balance transfer terms</p>
+        </div>
         <button type="button" data-close-modal="modal-edit-card" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
 
-      <form id="form-edit-card" class="p-6 space-y-4">
+      <form id="form-edit-card" class="p-6 space-y-4 max-h-[78vh] overflow-y-auto">
         <input type="hidden" id="edit-card-id" />
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div class="sm:col-span-2">
@@ -470,6 +578,57 @@
               <option value="from-indigo-800 to-slate-900">Royal Indigo</option>
               <option value="from-rose-800 to-slate-900">Crimson Red</option>
             </select>
+          </div>
+        </div>
+
+        <!-- Balance Transfer Offer & Active Usage Tracking (Edit Card Modal) -->
+        <div class="p-4 rounded-xl bg-sky-50/60 border border-sky-200 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-sky-900">Balance Transfer Offer &amp; Active Usage</span>
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 text-sky-800">Gemini AI Parser</span>
+          </div>
+          <textarea id="edit-bt-raw-text" rows="2" placeholder="Paste raw email or mailer promotional terms and click Parse Offer with Gemini..." class="w-full px-3 py-2 rounded-xl border border-sky-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+          <div class="flex items-center justify-between gap-2">
+            <span id="edit-bt-feedback" class="text-[11px] font-semibold text-sky-900"></span>
+            <button type="button" id="btn-parse-edit-bt" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-sky-700 text-white hover:bg-sky-800 transition shrink-0">
+              <span id="edit-bt-btn-label">Parse Offer with Gemini</span>
+            </button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Offer Expiration Date</label>
+              <input type="date" id="edit-bt-expires" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Transfer Fee (%)</label>
+              <input type="number" id="edit-bt-fee-pct" step="0.1" min="0" placeholder="3.0" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Promo APR (%)</label>
+              <input type="number" id="edit-bt-promo-apr" step="0.01" min="0" placeholder="0" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Duration (Months)</label>
+              <input type="number" id="edit-bt-months" step="1" min="0" placeholder="18" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+            <div class="col-span-2 sm:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Standard Comparison APR (%)</label>
+              <input type="number" id="edit-bt-std-apr" step="0.01" min="0" placeholder="22.99" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+          </div>
+          <div class="pt-2 border-t border-sky-200/70 grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+            <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer pb-1.5">
+              <input type="checkbox" id="edit-bt-active" class="w-4 h-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
+              <span>Active Transfer In Use</span>
+            </label>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Transferred Balance ($)</label>
+              <input type="number" id="edit-bt-balance" step="1" min="0" placeholder="5000" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Transfer Date</label>
+              <input type="date" id="edit-bt-transfer-date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
+            </div>
           </div>
         </div>
 
@@ -666,9 +825,8 @@
       </form>
     </div>
   </div>
-
-  <!-- ===================================================================== -->
-  <!-- APPLICATION JAVASCRIPT                                                -->
+<!-- ===================================================================== -->
+  <!-- APPLICATION JAVASCRIPT (PART 2 OF 2)                                  -->
   <!-- ===================================================================== -->
   <script>
     (function () {
@@ -1044,6 +1202,147 @@
       }
 
       // -----------------------------------------------------------------------
+      // BALANCE TRANSFER OFFER & ACTIVE USAGE TRACKING HELPER
+      // -----------------------------------------------------------------------
+      function createDefaultBalanceTransfer() {
+        return {
+          expiresAt: '',
+          feePct: 0,
+          promoApr: 0,
+          months: 0,
+          stdApr: 0,
+          active: false,
+          balance: 0,
+          transferDate: ''
+        };
+      }
+
+      function normalizeBalanceTransfer(bt) {
+        if (!bt || typeof bt !== 'object') return createDefaultBalanceTransfer();
+        return {
+          expiresAt: /^\d{4}-\d{2}-\d{2}$/.test(String(bt.expiresAt || '').trim()) ? String(bt.expiresAt).trim() : '',
+          feePct: Math.max(0, Number(bt.feePct) || 0),
+          promoApr: Math.max(0, Number(bt.promoApr) || 0),
+          months: Math.max(0, Math.round(Number(bt.months) || 0)),
+          stdApr: Math.max(0, Number(bt.stdApr) || 0),
+          active: Boolean(bt.active),
+          balance: Math.max(0, Number(bt.balance) || 0),
+          transferDate: /^\d{4}-\d{2}-\d{2}$/.test(String(bt.transferDate || '').trim()) ? String(bt.transferDate).trim() : ''
+        };
+      }
+
+      function readBalanceTransferFromForm(prefix) {
+        const expiresAt = (document.getElementById(`${prefix}-bt-expires`)?.value || '').trim();
+        const feePct = Math.max(0, Number(document.getElementById(`${prefix}-bt-fee-pct`)?.value) || 0);
+        const promoApr = Math.max(0, Number(document.getElementById(`${prefix}-bt-promo-apr`)?.value) || 0);
+        const months = Math.max(0, Math.round(Number(document.getElementById(`${prefix}-bt-months`)?.value) || 0));
+        const stdApr = Math.max(0, Number(document.getElementById(`${prefix}-bt-std-apr`)?.value) || 0);
+        const active = Boolean(document.getElementById(`${prefix}-bt-active`)?.checked);
+        const balance = Math.max(0, Number(document.getElementById(`${prefix}-bt-balance`)?.value) || 0);
+        const rawTransferDate = (document.getElementById(`${prefix}-bt-transfer-date`)?.value || '').trim();
+
+        return normalizeBalanceTransfer({
+          expiresAt,
+          feePct,
+          promoApr,
+          months,
+          stdApr,
+          active,
+          balance,
+          transferDate: active && !rawTransferDate ? getTodayIsoDate() : rawTransferDate
+        });
+      }
+
+      function populateBalanceTransferForm(prefix, bt) {
+        const norm = normalizeBalanceTransfer(bt);
+        const rawEl = document.getElementById(`${prefix}-bt-raw-text`);
+        const fbEl = document.getElementById(`${prefix}-bt-feedback`);
+        if (rawEl) rawEl.value = '';
+        if (fbEl) fbEl.textContent = '';
+
+        const setVal = (id, v) => {
+          const el = document.getElementById(id);
+          if (el) el.value = v;
+        };
+        setVal(`${prefix}-bt-expires`, norm.expiresAt);
+        setVal(`${prefix}-bt-fee-pct`, norm.feePct > 0 ? String(norm.feePct) : '');
+        setVal(`${prefix}-bt-promo-apr`, norm.months > 0 || norm.promoApr > 0 ? String(norm.promoApr) : '');
+        setVal(`${prefix}-bt-months`, norm.months > 0 ? String(norm.months) : '');
+        setVal(`${prefix}-bt-std-apr`, norm.stdApr > 0 ? String(norm.stdApr) : '');
+        setVal(`${prefix}-bt-balance`, norm.balance > 0 ? String(norm.balance) : '');
+        setVal(`${prefix}-bt-transfer-date`, norm.transferDate);
+
+        const chk = document.getElementById(`${prefix}-bt-active`);
+        if (chk) chk.checked = norm.active;
+      }
+
+      function calcAmortizedInterest(principal, annualAprPct, months) {
+        if (principal <= 0 || months <= 0 || annualAprPct <= 0) return 0;
+        const r = (annualAprPct / 100) / 12;
+        const pmt = (principal * r) / (1 - Math.pow(1 + r, -months));
+        return Math.max(0, pmt * months - principal);
+      }
+
+      function getCardBalanceTransferInfo(card) {
+        const bt = normalizeBalanceTransfer(card.balanceTransfer);
+        const hasAnyData = Boolean(
+          bt.expiresAt || bt.feePct > 0 || bt.months > 0 || bt.stdApr > 0 || bt.active || bt.balance > 0
+        );
+        if (!hasAnyData) return null;
+
+        const offerExpiryMeta = getOfferExpiryMeta(bt.expiresAt);
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+        let promoEndDateIso = '';
+        let promoEndLabel = '';
+        let promoDaysLeft = null;
+        let promoProgressPct = 0;
+        let isPromoEndingSoon = false;
+        let isPromoExpired = false;
+
+        if (bt.active && bt.months > 0) {
+          const startStr = bt.transferDate || getTodayIsoDate();
+          const [sy, sm, sd] = startStr.split('-').map(Number);
+          const startDt = new Date(sy, sm - 1, sd);
+          const endDt = new Date(sy, sm - 1 + bt.months, sd);
+
+          promoEndDateIso = `${endDt.getFullYear()}-${String(endDt.getMonth() + 1).padStart(2, '0')}-${String(endDt.getDate()).padStart(2, '0')}`;
+          promoEndLabel = endDt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+          const totalDays = Math.max(1, Math.round((endDt - startDt) / 86400000));
+          promoDaysLeft = Math.round((endDt - today) / 86400000);
+          const elapsed = Math.max(0, Math.min(totalDays, totalDays - promoDaysLeft));
+          promoProgressPct = Math.max(3, Math.min(100, Math.round((elapsed / totalDays) * 100)));
+          isPromoExpired = promoDaysLeft < 0;
+          isPromoEndingSoon = promoDaysLeft >= 0 && promoDaysLeft <= 60;
+        }
+
+        const feeDollars = bt.balance * (bt.feePct / 100);
+        const promoInterest = calcAmortizedInterest(bt.balance, bt.promoApr, bt.months);
+        const stdInterest = calcAmortizedInterest(bt.balance, bt.stdApr, bt.months);
+        const grossInterestSaved = Math.max(0, stdInterest - promoInterest);
+        const netSavings = grossInterestSaved - feeDollars;
+        const monthlyPayoffTarget = bt.months > 0 && bt.balance > 0 ? Math.ceil(bt.balance / bt.months) : bt.balance;
+
+        return {
+          ...bt,
+          offerExpiryMeta,
+          promoEndDateIso,
+          promoEndLabel,
+          promoDaysLeft,
+          promoProgressPct,
+          isPromoEndingSoon,
+          isPromoExpired,
+          feeDollars,
+          promoInterest,
+          stdInterest,
+          grossInterestSaved,
+          netSavings,
+          monthlyPayoffTarget
+        };
+      }
+
+      // -----------------------------------------------------------------------
       // ANNUAL FEE RENEWAL TRACKER & EXPIRING YEARLY BENEFITS HELPER
       // -----------------------------------------------------------------------
       function getCardRenewalInfo(card, activeYm) {
@@ -1055,7 +1354,6 @@
         const now = new Date();
         const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-        // Next renewal is 12 months out from feePaidDate (rolling forward if past)
         let nextRenewal = new Date(py + 1, pm - 1, pd);
         while (nextRenewal < today) {
           nextRenewal = new Date(nextRenewal.getFullYear() + 1, nextRenewal.getMonth(), nextRenewal.getDate());
@@ -1074,7 +1372,6 @@
         const nextRenewalLabel = nextRenewal.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
         const paidLabel = paidDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
-        // Find unchecked annual benefits when inside the 90-day renewal window
         const yearKey = getPeriodKey('annual', activeYm || getCurrentYm());
         const unusedAnnualBenefits = (card.benefits || []).filter(b => {
           return b.frequency === 'annual' && !Boolean(b.claimedPeriods?.[yearKey]);
@@ -1114,6 +1411,7 @@
             feePaidDate: getOffsetDateStr(-310),
             currencyId: 'amex_mr',
             color: 'from-amber-700 to-stone-900',
+            balanceTransfer: createDefaultBalanceTransfer(),
             pointsHistory: {
               [prevYm]: 38500,
               [activeYm]: 42000
@@ -1187,6 +1485,7 @@
             feePaidDate: getOffsetDateStr(-195),
             currencyId: 'chase_ur',
             color: 'from-blue-900 to-slate-900',
+            balanceTransfer: createDefaultBalanceTransfer(),
             pointsHistory: {
               [prevYm]: 59000,
               [activeYm]: 64000
@@ -1250,6 +1549,7 @@
             feePaidDate: getOffsetDateStr(-320),
             currencyId: 'cap1',
             color: 'from-slate-800 to-zinc-950',
+            balanceTransfer: createDefaultBalanceTransfer(),
             pointsHistory: {
               [prevYm]: 48000,
               [activeYm]: 51000
@@ -1309,6 +1609,7 @@
         return (Array.isArray(cards) ? cards : []).map(c => ({
           ...c,
           feePaidDate: typeof c.feePaidDate === 'string' ? c.feePaidDate : '',
+          balanceTransfer: normalizeBalanceTransfer(c.balanceTransfer),
           pointsHistory: c.pointsHistory && typeof c.pointsHistory === 'object' ? c.pointsHistory : {},
           benefits: Array.isArray(c.benefits) ? c.benefits.map(b => ({
             ...b,
@@ -1635,7 +1936,6 @@
         renderApp();
       }
 
-      // Group cards by points currency for the active month
       function getCurrencyPools(activeYm) {
         const map = {};
         for (const card of state.cards) {
@@ -1873,7 +2173,6 @@
           ? state.cards
           : state.cards.filter(c => c.id === state.analyticsCardFilter);
 
-        // Monthly series: 12 months of activeYear
         const monthlySeries = [];
         for (let m = 1; m <= 12; m++) {
           const ym = `${activeYear}-${String(m).padStart(2, '0')}`;
@@ -1887,7 +2186,6 @@
           let pointsEarnedVal = 0;
 
           for (const card of targetCards) {
-            // Claimed credits in this month/period
             for (const ben of (card.benefits || [])) {
               const amt = Number(ben.amount) || 0;
               if (ben.frequency === 'monthly' && ben.claimedPeriods?.[ym]) {
@@ -1901,7 +2199,6 @@
               }
             }
 
-            // Redeemed offers stamped in this YYYY-MM
             for (const off of (card.offers || [])) {
               if (off.redeemed) {
                 const stampYm = (off.redeemedDate && /^\d{4}-\d{2}/.test(off.redeemedDate))
@@ -1913,7 +2210,6 @@
               }
             }
 
-            // Points earned delta (or current balance if first tracked month)
             const curPts = getCardPointsForMonth(card, ym);
             const prevPts = getCardPointsForMonth(card, prevYm);
             const deltaPts = curPts > 0 ? Math.max(0, curPts - prevPts) : 0;
@@ -1933,14 +2229,12 @@
           });
         }
 
-        // Cumulative running total across the 12 months
         let running = 0;
         for (const pt of monthlySeries) {
           running += pt.periodTotal;
           pt.cumulativeTotal = running;
         }
 
-        // Yearly series: activeYear - 2 through activeYear + 1
         const years = [activeYear - 2, activeYear - 1, activeYear, activeYear + 1];
         const yearlySeries = years.map(yr => {
           const yrStr = String(yr);
@@ -1963,7 +2257,6 @@
                 if (stampYr === yrStr) realizedOffers += Number(off.amount) || 0;
               }
             }
-            // Highest recorded points balance in that year
             let maxPtsInYear = 0;
             for (const [ymKey, pVal] of Object.entries(card.pointsHistory || {})) {
               if (ymKey.startsWith(yrStr)) maxPtsInYear = Math.max(maxPtsInYear, Number(pVal) || 0);
@@ -1985,7 +2278,6 @@
           };
         });
 
-        // Card-by-card comparison & smart takeaways
         const cardComparisons = state.cards.map(card => {
           const breakdown = getCardBenefitBreakdown(card, state.activeMonth);
           const val = getCardPointsValuation(card, state.activeMonth);
@@ -2010,17 +2302,13 @@
           };
         }).sort((a, b) => b.realizedPlusPoints - a.realizedPlusPoints);
 
-        // Fastest-gaining card
         const fastestCard = cardComparisons[0] || null;
-
-        // Projected year-end realized value at current pace
         const activeMonthNum = Math.max(1, Number(state.activeMonth.split('-')[1]) || 1);
         const totalRealizedYtdAll = cardComparisons.reduce((s, c) => s + c.realizedYtd, 0);
         const totalPointsAll = cardComparisons.reduce((s, c) => s + c.pointsUsd, 0);
         const monthlyRealizedPace = totalRealizedYtdAll / activeMonthNum;
         const projectedYearEndRealized = Math.round(monthlyRealizedPace * 12);
 
-        // Unused yearly credits approaching renewal (<= 90 days)
         let unusedExpiringYearlyTotal = 0;
         let unusedExpiringYearlyCards = 0;
         for (const item of cardComparisons) {
@@ -2168,7 +2456,6 @@
                 </div>
               </div>
 
-              <!-- Dual Comparison Bar: Realized + Points vs Annual Fee Marker -->
               <div class="relative w-full h-3 bg-slate-100 rounded-full overflow-hidden">
                 <div class="absolute inset-y-0 left-0 bg-indigo-400/50 rounded-full" style="width: ${totalWithPtsPct}%" title="Realized + Points Value: ${formatMoney(item.realizedPlusPoints)}"></div>
                 <div class="absolute inset-y-0 left-0 ${isCovered ? 'bg-emerald-500' : 'bg-emerald-600'} rounded-full" style="width: ${realizedPct}%" title="Realized Credits & Offers: ${formatMoney(item.realizedYtd)}"></div>
@@ -2185,7 +2472,6 @@
 
         return `
           <section id="analytics-velocity-section" class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-6">
-            <!-- Header -->
             <div class="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <div class="flex flex-wrap items-center gap-2">
@@ -2202,7 +2488,6 @@
                 </p>
               </div>
 
-              <!-- Controls: Card Scope + Monthly/Yearly Toggle -->
               <div class="flex flex-wrap items-center gap-2">
                 <select id="select-analytics-card" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none">
                   ${cardFilterOptions}
@@ -2218,7 +2503,6 @@
               </div>
             </div>
 
-            <!-- 3 Smart Analysis Takeaway Cards -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div class="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/60 border border-emerald-200 space-y-1">
                 <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">Fastest-Gaining Card</span>
@@ -2269,9 +2553,7 @@
               </div>
             </div>
 
-            <!-- Two-Column Charts: Velocity Over Time + Card-by-Card Break-Even -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <!-- Velocity Line/Bar Chart -->
               <div class="lg:col-span-6 p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -2288,7 +2570,6 @@
                 ${renderVelocitySvgChart(activeSeries, isYearly)}
               </div>
 
-              <!-- Card-by-Card Break-Even Comparison -->
               <div class="lg:col-span-6 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -2357,6 +2638,7 @@
           const activeOffersCount = (card.offers || []).filter(o => !o.redeemed).length;
           const renewal = getCardRenewalInfo(card, state.activeMonth);
           const hasRenewalWarn = renewal && renewal.inRenewalWindow && renewal.unusedAnnualValue > 0;
+          const btInfo = getCardBalanceTransferInfo(card);
 
           html += `
             <button type="button" data-select-view="${escapeHtml(card.id)}"
@@ -2369,6 +2651,7 @@
               <span class="truncate max-w-[165px]">${escapeHtml(card.name)}</span>
               <span class="px-1.5 py-0.5 rounded-md text-[11px] font-mono-num ${active ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-500'}">$${card.annualFee}</span>
               <span class="px-1.5 py-0.5 rounded-md text-[11px] font-mono-num font-bold ${active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-50 text-emerald-700'}">${formatNumber(pts)} ${prog.unit}</span>
+              ${btInfo && btInfo.active ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${active ? 'bg-sky-400/25 text-sky-200' : 'bg-sky-50 text-sky-800'}">BT ${btInfo.promoApr}%</span>` : ''}
               ${activeOffersCount > 0 ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${active ? 'bg-amber-400/20 text-amber-200' : 'bg-amber-50 text-amber-800'}">${activeOffersCount} offer${activeOffersCount > 1 ? 's' : ''}</span>` : ''}
             </button>
           `;
@@ -2391,7 +2674,7 @@
               <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="3"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
             </div>
             <h2 class="text-xl font-extrabold text-slate-900">Your Credit Card Wallet is Empty</h2>
-            <p class="text-sm text-slate-500">Add your credit cards via AI Lookup or Manual Entry to track statement credits, merchant offers, annual fee renewals, and combined points/miles values.</p>
+            <p class="text-sm text-slate-500">Add your credit cards via AI Lookup or Manual Entry to track statement credits, merchant offers, balance transfers, annual fee renewals, and combined points/miles values.</p>
             <div class="flex flex-wrap justify-center gap-3 pt-2">
               <button type="button" id="btn-empty-add" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">
                 + Add Your First Card
@@ -2415,6 +2698,7 @@
         let totalWorstPtsUsd = 0;
         const expiringSoonOffers = [];
         const renewalAlerts = [];
+        const btAlerts = [];
 
         for (const card of state.cards) {
           totalFees += Number(card.annualFee) || 0;
@@ -2442,13 +2726,22 @@
           if (renewal && renewal.inRenewalWindow && renewal.unusedAnnualValue > 0) {
             renewalAlerts.push({ card, renewal });
           }
+
+          const btInfo = getCardBalanceTransferInfo(card);
+          if (btInfo) {
+            if (btInfo.active && btInfo.isPromoEndingSoon) {
+              btAlerts.push({ card, text: `Promo APR (${btInfo.promoApr}%) ends in ${btInfo.promoDaysLeft}d (${btInfo.promoEndLabel}) on ${formatMoney(btInfo.balance)}` });
+            } else if (!btInfo.active && btInfo.offerExpiryMeta && btInfo.offerExpiryMeta.status === 'soon') {
+              btAlerts.push({ card, text: `Balance transfer offer (${btInfo.promoApr}% for ${btInfo.months}mo) ${btInfo.offerExpiryMeta.label}` });
+            }
+          }
         }
 
         const feeOffsetPct = totalFees > 0 ? Math.round((totalRealizedYtd / totalFees) * 100) : 100;
         const netValueAboveFees = (totalRealizedYtd + totalRealisticPtsUsd) - totalFees;
         const shortMonth = formatYmShort(state.activeMonth).split(' ')[0];
 
-        const alertsHtml = (expiringSoonOffers.length === 0 && renewalAlerts.length === 0) ? '' : `
+        const alertsHtml = (expiringSoonOffers.length === 0 && renewalAlerts.length === 0 && btAlerts.length === 0) ? '' : `
           <div class="space-y-2.5">
             ${renewalAlerts.length > 0 ? `
               <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-3">
@@ -2465,6 +2758,25 @@
                 </div>
                 <button type="button" data-manage-card="${escapeHtml(renewalAlerts[0].card.id)}" class="manage-card-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-rose-700 text-white hover:bg-rose-800 transition shrink-0">
                   Review Card &rarr;
+                </button>
+              </div>
+            ` : ''}
+
+            ${btAlerts.length > 0 ? `
+              <div class="p-4 rounded-2xl bg-sky-50 border border-sky-200 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                  <span class="w-8 h-8 rounded-xl bg-sky-700 text-white flex items-center justify-center font-bold text-sm shrink-0">%</span>
+                  <div>
+                    <h3 class="text-xs sm:text-sm font-extrabold text-sky-950">
+                      Balance Transfer Deadline Notice
+                    </h3>
+                    <p class="text-xs text-sky-900 mt-0.5">
+                      ${btAlerts.map(item => `<strong>${escapeHtml(item.card.name)}:</strong> ${escapeHtml(item.text)}`).join(' &bull; ')}
+                    </p>
+                  </div>
+                </div>
+                <button type="button" data-manage-card="${escapeHtml(btAlerts[0].card.id)}" class="manage-card-btn px-3.5 py-1.5 rounded-xl text-xs font-bold bg-sky-800 text-white hover:bg-sky-900 transition shrink-0">
+                  View Transfer &rarr;
                 </button>
               </div>
             ` : ''}
@@ -2499,6 +2811,7 @@
           const val = getCardPointsValuation(card, state.activeMonth);
           const roiMultiple = fee > 0 ? ((ytdRealized + val.realisticUsd) / fee).toFixed(1) : '∞';
           const renewal = getCardRenewalInfo(card, state.activeMonth);
+          const btInfo = getCardBalanceTransferInfo(card);
 
           const totalPerks = (card.benefits || []).length;
           const claimedThisPeriod = (card.benefits || []).filter(b => {
@@ -2511,7 +2824,34 @@
           const isFirst = idx === 0;
           const isLast = idx === state.cards.length - 1;
 
-          // Compact inline merchant offer checkmarks directly on each portfolio card
+          // Balance Transfer Summary Pill on Portfolio Card
+          const btPortfolioHtml = !btInfo ? '' : btInfo.active ? `
+            <div class="p-3 rounded-xl bg-sky-50/80 border border-sky-200 space-y-1.5">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="font-extrabold text-sky-950">Active BT: <span class="font-mono-num">${formatMoney(btInfo.balance)}</span> @ ${btInfo.promoApr}% APR</span>
+                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono-num font-bold ${
+                  btInfo.isPromoExpired ? 'bg-rose-100 text-rose-800' : btInfo.isPromoEndingSoon ? 'bg-amber-100 text-amber-900' : 'bg-sky-100 text-sky-800'
+                }">
+                  ${btInfo.promoDaysLeft !== null ? (btInfo.isPromoExpired ? 'Promo Ended' : `${btInfo.promoDaysLeft}d left`) : `${btInfo.months} mo`}
+                </span>
+              </div>
+              ${btInfo.months > 0 ? `
+                <div class="w-full h-1.5 bg-sky-200/70 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full ${btInfo.isPromoExpired ? 'bg-rose-500' : btInfo.isPromoEndingSoon ? 'bg-amber-500' : 'bg-sky-600'}" style="width: ${btInfo.promoProgressPct}%"></div>
+                </div>
+              ` : ''}
+              <div class="flex items-center justify-between text-[11px] text-sky-900">
+                <span>Fee: <strong class="font-mono-num">${formatMoney(btInfo.feeDollars)}</strong> (${btInfo.feePct}%)</span>
+                ${btInfo.stdApr > 0 ? `<span>Net Saved vs ${btInfo.stdApr}%: <strong class="font-mono-num ${btInfo.netSavings >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${btInfo.netSavings >= 0 ? '+' : ''}${formatMoney(btInfo.netSavings)}</strong></span>` : ''}
+              </div>
+            </div>
+          ` : `
+            <div class="px-3 py-2 rounded-xl bg-sky-50/60 border border-sky-200/80 flex items-center justify-between gap-2 text-[11px]">
+              <span class="font-bold text-sky-950">BT Promo: ${btInfo.promoApr}% APR / ${btInfo.months} mo (${btInfo.feePct}% fee)</span>
+              ${btInfo.offerExpiryMeta ? `<span class="px-1.5 py-0.5 rounded-md font-semibold ${btInfo.offerExpiryMeta.badgeClass}">${escapeHtml(btInfo.offerExpiryMeta.label)}</span>` : ''}
+            </div>
+          `;
+
           const inlineOffersHtml = allCardOffers.length === 0 ? '' : `
             <div class="pt-2 border-t border-slate-100 space-y-1.5">
               <div class="flex items-center justify-between text-[11px]">
@@ -2555,7 +2895,6 @@
                 renewal && renewal.inRenewalWindow && renewal.unusedAnnualValue > 0 ? 'border-amber-300 ring-1 ring-amber-200' : 'border-slate-200'
               } shadow-2xs overflow-hidden flex flex-col justify-between hover:border-slate-300 transition">
               <div>
-                <!-- Card Header Banner -->
                 <div class="p-5 bg-gradient-to-br ${escapeHtml(card.color || 'from-slate-800 to-slate-950')} text-white cursor-grab active:cursor-grabbing">
                   <div class="flex items-start justify-between gap-2">
                     <div>
@@ -2570,9 +2909,7 @@
                   </div>
                 </div>
 
-                <!-- Card Metrics Body -->
                 <div class="p-5 space-y-3.5">
-                  <!-- Realized vs Pending Value Separation -->
                   <div class="space-y-1.5">
                     <div class="flex items-center justify-between text-xs">
                       <span class="font-semibold text-slate-700">Realized: <strong class="font-mono-num text-emerald-700">${formatMoney(ytdRealized)}</strong> / $${fee}</span>
@@ -2591,7 +2928,6 @@
                     </div>
                   </div>
 
-                  <!-- Annual Fee Renewal Countdown & Progress Bar -->
                   ${renewal ? `
                     <div class="p-3 rounded-xl border ${
                       renewal.inRenewalWindow
@@ -2623,7 +2959,8 @@
                     </div>
                   `}
 
-                  <!-- Monthly Points Balance Quick Editor -->
+                  ${btPortfolioHtml}
+
                   <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
                     <div class="flex items-center justify-between gap-2">
                       <label class="text-xs font-bold text-slate-700">${shortMonth} Balance (${val.prog.unit})</label>
@@ -2642,12 +2979,10 @@
                     </div>
                   </div>
 
-                  <!-- Quick Merchant Offer Checkmarks -->
                   ${inlineOffersHtml}
                 </div>
               </div>
 
-              <!-- Footer Action Bar with Reorder Controls -->
               <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1">
                   ${state.cards.length > 1 ? `
@@ -2674,7 +3009,6 @@
         return `
           ${alertsHtml}
 
-          <!-- Top 4 KPI Summary Cards -->
           <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
               <div class="flex items-center justify-between">
@@ -2732,21 +3066,18 @@
             </div>
           </section>
 
-          <!-- Card-by-Card Grid -->
           <section class="space-y-4">
             <div>
               <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Your Credit Cards — Realized Value, Renewals &amp; Points</h2>
-              <p class="text-xs sm:text-sm text-slate-500">Check off merchant offers inline (auto-stamps redemption date), track 12-month fee renewals, or click <strong>Manage Card</strong>.</p>
+              <p class="text-xs sm:text-sm text-slate-500">Check off merchant offers inline (auto-stamps redemption date), track 12-month fee renewals &amp; balance transfers, or click <strong>Manage Card</strong>.</p>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               ${cardsHtml}
             </div>
           </section>
 
-          <!-- Combined Points & Shared Airline/Hotel Transfer Section -->
           ${renderCombinedTransferSection()}
 
-          <!-- Bottom Analytics & Velocity Dashboard ("AI Analysis") -->
           ${renderBottomAnalyticsSection()}
         `;
       }
@@ -2758,6 +3089,7 @@
         const diff = ytdRealized - fee;
         const pct = fee > 0 ? Math.min(100, Math.round((ytdRealized / fee) * 100)) : 100;
         const renewal = getCardRenewalInfo(card, state.activeMonth);
+        const btInfo = getCardBalanceTransferInfo(card);
 
         const val = getCardPointsValuation(card, state.activeMonth);
         const prevYm = shiftYm(state.activeMonth, -1);
@@ -2776,6 +3108,95 @@
         const currencyOptions = Object.values(LOYALTY_PROGRAMS).map(p =>
           `<option value="${p.id}" ${p.id === card.currencyId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`
         ).join('');
+
+        // Balance Transfer Card Section for Single Card View
+        const balanceTransferSectionHtml = `
+          <div class="bg-white rounded-2xl border ${btInfo && btInfo.active ? 'border-sky-300' : 'border-slate-200'} p-5 sm:p-6 shadow-2xs space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Balance Transfer Offer &amp; Active Usage</h2>
+                  ${btInfo && btInfo.active
+                    ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-900">Active Transfer</span>`
+                    : btInfo
+                      ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">Offer Saved</span>`
+                      : ''}
+                </div>
+                <p class="text-xs text-slate-500">Parse promotional email/mailer terms with Gemini AI and track active balance savings</p>
+              </div>
+              <button type="button" id="btn-single-edit-bt" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-sky-700 text-white hover:bg-sky-800 transition shrink-0">
+                ${btInfo ? 'Edit / Parse Offer' : '+ Parse BT Offer (AI)'}
+              </button>
+            </div>
+
+            ${!btInfo ? `
+              <div class="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-500">
+                No balance transfer offer or active transfer recorded for this card. Click <strong>+ Parse BT Offer (AI)</strong> to paste mailer/email terms.
+              </div>
+            ` : `
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <span class="block text-[10px] font-bold uppercase text-slate-400">Promo APR</span>
+                  <span class="text-sm sm:text-base font-mono-num font-extrabold text-sky-700">${btInfo.promoApr}%</span>
+                  <span class="block text-[11px] text-slate-500">${btInfo.months} months</span>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <span class="block text-[10px] font-bold uppercase text-slate-400">Transfer Fee</span>
+                  <span class="text-sm sm:text-base font-mono-num font-extrabold text-slate-900">${btInfo.feePct}%</span>
+                  <span class="block text-[11px] font-mono-num text-slate-500">${btInfo.active && btInfo.balance > 0 ? formatMoneyExact(btInfo.feeDollars) : 'of transfer'}</span>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <span class="block text-[10px] font-bold uppercase text-slate-400">Standard APR</span>
+                  <span class="text-sm sm:text-base font-mono-num font-extrabold text-slate-700">${btInfo.stdApr > 0 ? `${btInfo.stdApr}%` : '—'}</span>
+                  <span class="block text-[11px] text-slate-500">Comparison rate</span>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <span class="block text-[10px] font-bold uppercase text-slate-400">Offer Deadline</span>
+                  <span class="text-xs sm:text-sm font-mono-num font-extrabold text-slate-900">${btInfo.expiresAt ? escapeHtml(formatShortDate(btInfo.expiresAt)) : 'None set'}</span>
+                  ${btInfo.offerExpiryMeta ? `<span class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-semibold ${btInfo.offerExpiryMeta.badgeClass}">${escapeHtml(btInfo.offerExpiryMeta.label)}</span>` : ''}
+                </div>
+              </div>
+
+              ${btInfo.active && btInfo.balance > 0 ? `
+                <div class="p-4 rounded-xl bg-gradient-to-r from-sky-50 to-emerald-50/60 border border-sky-200 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span class="text-[11px] font-bold uppercase tracking-wider text-sky-900">Active Transferred Balance</span>
+                      <div class="text-xl font-mono-num font-extrabold text-slate-900">${formatMoneyExact(btInfo.balance)}</div>
+                    </div>
+                    <div class="text-right">
+                      <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Net Savings vs. ${btInfo.stdApr}% APR</span>
+                      <div class="text-xl font-mono-num font-extrabold ${btInfo.netSavings >= 0 ? 'text-emerald-700' : 'text-rose-700'}">
+                        ${btInfo.netSavings >= 0 ? '+' : ''}${formatMoneyExact(btInfo.netSavings)}
+                      </div>
+                    </div>
+                  </div>
+
+                  ${btInfo.months > 0 ? `
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between text-xs">
+                        <span class="font-semibold text-slate-700">
+                          Promo Period: ${btInfo.transferDate ? escapeHtml(formatShortDate(btInfo.transferDate)) : 'Started'} &rarr; ${escapeHtml(btInfo.promoEndLabel)}
+                        </span>
+                        <span class="font-mono-num font-bold ${btInfo.isPromoExpired ? 'text-rose-700' : btInfo.isPromoEndingSoon ? 'text-amber-800' : 'text-sky-800'}">
+                          ${btInfo.isPromoExpired ? 'Promo APR Ended' : `${btInfo.promoDaysLeft} days remaining`}
+                        </span>
+                      </div>
+                      <div class="w-full h-2 bg-white rounded-full overflow-hidden border border-sky-200/70">
+                        <div class="h-full rounded-full ${btInfo.isPromoExpired ? 'bg-rose-500' : btInfo.isPromoEndingSoon ? 'bg-amber-500' : 'bg-sky-600'}" style="width: ${btInfo.promoProgressPct}%"></div>
+                      </div>
+                    </div>
+                  ` : ''}
+
+                  <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-sky-200/70 text-xs text-slate-700">
+                    <span>Est. Interest Avoided: <strong class="font-mono-num text-emerald-700">${formatMoneyExact(btInfo.grossInterestSaved)}</strong> &minus; Fee: <strong class="font-mono-num">${formatMoneyExact(btInfo.feeDollars)}</strong></span>
+                    <span>Payoff Target: <strong class="font-mono-num text-slate-900">${formatMoney(btInfo.monthlyPayoffTarget)}/mo</strong></span>
+                  </div>
+                </div>
+              ` : ''}
+            `}
+          </div>
+        `;
 
         // Filter recurring benefits
         const filteredBenefits = (card.benefits || []).filter(ben => {
@@ -2985,7 +3406,6 @@
         }).join('');
 
         return `
-          <!-- Card Hero Banner with Inline Fee Paid Date & Renewal Countdown -->
           <section class="rounded-2xl bg-gradient-to-br ${escapeHtml(card.color || 'from-slate-800 to-slate-950')} p-6 text-white shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-4">
               <div class="space-y-1.5">
@@ -3029,7 +3449,6 @@
               </div>
             </div>
 
-            <!-- Fee Paid Date & Live Renewal Bar -->
             <div class="pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-4">
               <div class="flex flex-wrap items-center gap-2.5">
                 <label for="input-hero-fee-date" class="text-xs font-semibold text-white/80">Annual Fee Paid Date:</label>
@@ -3055,7 +3474,6 @@
             </div>
           </section>
 
-          <!-- 4 Card KPIs (Realized vs Pending Separated) -->
           <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
               <div class="flex items-center justify-between">
@@ -3114,10 +3532,8 @@
             </div>
           </section>
 
-          <!-- Main Two-Column Workspace -->
           <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div class="lg:col-span-6 space-y-6">
-              <!-- Statement Credits Checklist -->
               <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4">
                 <div class="flex items-center justify-between gap-2">
                   <div>
@@ -3144,7 +3560,8 @@
                 </div>
               </div>
 
-              <!-- Targeted Merchant Offers with Realized vs Pending Bar -->
+              ${balanceTransferSectionHtml}
+
               <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -3187,7 +3604,6 @@
               </div>
             </div>
 
-            <!-- Right Column: Best-to-Worst Redemption Ladder -->
             <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4">
               <div>
                 <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -3219,10 +3635,8 @@
             </div>
           </section>
 
-          <!-- Combined Multi-Card Transfer Section -->
           ${renderCombinedTransferSection()}
 
-          <!-- Bottom Analytics & Velocity Dashboard ("AI Analysis") -->
           ${renderBottomAnalyticsSection()}
         `;
       }
@@ -3290,7 +3704,6 @@
       }
 
       function bindPortfolioEvents() {
-        // Inline merchant offer checkmarks directly on portfolio cards
         document.querySelectorAll('.quick-offer-check-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             const card = state.cards.find(c => c.id === btn.dataset.quickToggleCard);
@@ -3407,6 +3820,10 @@
         });
 
         document.getElementById('btn-open-edit-card')?.addEventListener('click', () => {
+          openEditCardModal(card);
+        });
+
+        document.getElementById('btn-single-edit-bt')?.addEventListener('click', () => {
           openEditCardModal(card);
         });
 
@@ -3547,6 +3964,8 @@
         document.getElementById('ai-lookup-feedback').classList.add('hidden');
         document.getElementById('ai-preview-container').classList.add('hidden');
         populateCurrencySelect(document.getElementById('man-card-currency'), 'chase_ur');
+        populateBalanceTransferForm('ai', null);
+        populateBalanceTransferForm('man', null);
         openModal('modal-add-card');
       }
 
@@ -3558,6 +3977,7 @@
         document.getElementById('edit-card-fee-date').value = card.feePaidDate || '';
         populateCurrencySelect(document.getElementById('edit-card-currency'), card.currencyId);
         document.getElementById('edit-card-color').value = card.color || 'from-blue-900 to-slate-900';
+        populateBalanceTransferForm('edit', card.balanceTransfer);
         openModal('modal-edit-card');
       }
 
@@ -3680,8 +4100,76 @@
       }
 
       // -----------------------------------------------------------------------
-      // 13. GEMINI AI CARD LOOKUP & AI OFFER PASTE-TO-PARSE
+      // 13. GEMINI AI CARD LOOKUP, OFFER PARSER & BALANCE TRANSFER PARSER
       // -----------------------------------------------------------------------
+      async function runGeminiBalanceTransferParse(prefix) {
+        const rawEl = document.getElementById(`${prefix}-bt-raw-text`);
+        const fbEl = document.getElementById(`${prefix}-bt-feedback`);
+        const btnEl = document.getElementById(`btn-parse-${prefix}-bt`);
+        const labelEl = document.getElementById(`${prefix}-bt-btn-label`);
+        const rawText = (rawEl?.value || '').trim();
+
+        if (!rawText) {
+          showToast('Paste balance transfer email or mailer terms first.', 'error');
+          return;
+        }
+
+        if (btnEl) btnEl.disabled = true;
+        if (labelEl) labelEl.textContent = 'Parsing...';
+        if (fbEl) fbEl.textContent = '';
+
+        const prompt = `Extract credit card balance transfer promotional terms from the pasted email or mailer text below.
+Return ONLY a valid JSON object (no markdown fences) with this exact structure:
+{
+  "expiresAt": "YYYY-MM-DD expiration/transfer-by deadline date, or empty string if not stated",
+  "feePct": 3.0,
+  "promoApr": 0,
+  "months": 18,
+  "stdApr": 22.99
+}
+Today's date is ${getTodayIsoDate()}. If a deadline lacks a year, infer the next upcoming occurrence. Set feePct, promoApr, months, and stdApr to numeric values (0 if not stated). If a range is given for standard APR (e.g. 19.99% - 28.99%), use the midpoint or highest listed standard APR.
+
+Pasted promotional terms:
+${rawText}`;
+
+        try {
+          const responseText = await callGeminiPrompt(prompt);
+          const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+          if (!jsonMatch) throw new Error('Could not parse balance transfer JSON from Gemini.');
+
+          const parsed = JSON.parse(jsonMatch[0]);
+          const expStr = /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.expiresAt || '').trim()) ? String(parsed.expiresAt).trim() : '';
+          const feePct = Math.max(0, Number(parsed.feePct) || 0);
+          const promoApr = Math.max(0, Number(parsed.promoApr) || 0);
+          const months = Math.max(0, Math.round(Number(parsed.months) || 0));
+          const stdApr = Math.max(0, Number(parsed.stdApr) || 0);
+
+          document.getElementById(`${prefix}-bt-expires`).value = expStr;
+          document.getElementById(`${prefix}-bt-fee-pct`).value = String(feePct);
+          document.getElementById(`${prefix}-bt-promo-apr`).value = String(promoApr);
+          document.getElementById(`${prefix}-bt-months`).value = months > 0 ? String(months) : '';
+          document.getElementById(`${prefix}-bt-std-apr`).value = stdApr > 0 ? String(stdApr) : '';
+
+          if (fbEl) {
+            fbEl.className = 'text-[11px] font-bold text-emerald-700';
+            fbEl.textContent = `Parsed: ${promoApr}% APR for ${months} mo, ${feePct}% fee${stdApr > 0 ? `, ${stdApr}% std APR` : ''}.`;
+          }
+          showToast('Balance transfer terms parsed & auto-filled!');
+        } catch (err) {
+          console.error(err);
+          if (fbEl) {
+            fbEl.className = 'text-[11px] font-bold text-rose-700';
+            fbEl.textContent = err.message === 'NO_API_KEY'
+              ? 'Add your Gemini API key in API & Sync first.'
+              : `Parse error: ${err.message}`;
+          }
+          showToast(err.message === 'NO_API_KEY' ? 'Add Gemini API key in API & Sync first.' : 'Could not parse offer terms.', 'error');
+        } finally {
+          if (btnEl) btnEl.disabled = false;
+          if (labelEl) labelEl.textContent = 'Parse Offer with Gemini';
+        }
+      }
+
       async function runGeminiCardLookup(cardQuery) {
         const feedbackEl = document.getElementById('ai-lookup-feedback');
         const previewEl = document.getElementById('ai-preview-container');
@@ -3731,6 +4219,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
             issuer: parsed.issuer || 'Card Issuer',
             annualFee: Number(parsed.annualFee) || 0,
             feePaidDate: '',
+            balanceTransfer: createDefaultBalanceTransfer(),
             currencyId: validCurrency,
             color: 'from-indigo-800 to-slate-900',
             pointsHistory: { [state.activeMonth]: 0 },
@@ -3752,6 +4241,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
           document.getElementById('ai-prev-currency').textContent = getProgram(pendingAiCard.currencyId).name;
           document.getElementById('ai-prev-points').value = '0';
           document.getElementById('ai-prev-fee-date').value = '';
+          populateBalanceTransferForm('ai', null);
 
           document.getElementById('ai-prev-benefits-list').innerHTML = pendingAiCard.benefits.length === 0
             ? `<p class="text-xs text-slate-500">No recurring dollar credits found—you can still save the card and add custom perks.</p>`
@@ -4181,11 +4671,23 @@ ${rawOfferText}`;
           }
         });
 
+        // Balance Transfer Gemini Parser Buttons (AI Add, Manual Add, Edit Card)
+        document.getElementById('btn-parse-ai-bt').addEventListener('click', () => {
+          runGeminiBalanceTransferParse('ai');
+        });
+        document.getElementById('btn-parse-man-bt').addEventListener('click', () => {
+          runGeminiBalanceTransferParse('man');
+        });
+        document.getElementById('btn-parse-edit-bt').addEventListener('click', () => {
+          runGeminiBalanceTransferParse('edit');
+        });
+
         document.getElementById('btn-confirm-ai-card').addEventListener('click', () => {
           if (!pendingAiCard) return;
           const startPts = Math.max(0, Math.round(Number(document.getElementById('ai-prev-points').value) || 0));
           pendingAiCard.pointsHistory[state.activeMonth] = startPts;
           pendingAiCard.feePaidDate = document.getElementById('ai-prev-fee-date').value.trim();
+          pendingAiCard.balanceTransfer = readBalanceTransferFromForm('ai');
           state.cards.push(pendingAiCard);
           state.selectedView = pendingAiCard.id;
           pendingAiCard = null;
@@ -4203,6 +4705,7 @@ ${rawOfferText}`;
             issuer: document.getElementById('man-card-issuer').value.trim(),
             annualFee: Math.max(0, Number(document.getElementById('man-card-fee').value) || 0),
             feePaidDate: document.getElementById('man-card-fee-date').value.trim(),
+            balanceTransfer: readBalanceTransferFromForm('man'),
             currencyId: document.getElementById('man-card-currency').value,
             color: document.getElementById('man-card-color').value,
             pointsHistory: {
@@ -4231,6 +4734,7 @@ ${rawOfferText}`;
           card.feePaidDate = document.getElementById('edit-card-fee-date').value.trim();
           card.currencyId = document.getElementById('edit-card-currency').value;
           card.color = document.getElementById('edit-card-color').value;
+          card.balanceTransfer = readBalanceTransferFromForm('edit');
           saveState();
           renderApp();
           closeModal('modal-edit-card');
@@ -4323,7 +4827,6 @@ ${rawOfferText}`;
           showToast(`Added ${count} merchant offer${count > 1 ? 's' : ''} to ${card.name}!`);
         });
 
-        // Auto-fill today's date when checking "Redeemed" inside the Edit Offer modal
         document.getElementById('off-redeemed').addEventListener('change', (e) => {
           const dateInp = document.getElementById('off-redeemed-date');
           if (e.target.checked && !dateInp.value) {
