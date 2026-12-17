@@ -46,6 +46,65 @@
     .modal-backdrop.hidden {
       display: none !important;
     }
+    /* Safe AI Advisor markdown styles */
+    .ai-md p {
+      margin-bottom: 0.55rem;
+      line-height: 1.55;
+    }
+    .ai-md p:last-child {
+      margin-bottom: 0;
+    }
+    .ai-md h3, .ai-md h4 {
+      font-weight: 800;
+      color: #0f172a;
+      margin-top: 0.85rem;
+      margin-bottom: 0.35rem;
+    }
+    .ai-md h3 {
+      font-size: 0.95rem;
+    }
+    .ai-md h4 {
+      font-size: 0.85rem;
+    }
+    .ai-md ul, .ai-md ol {
+      margin: 0.35rem 0 0.65rem 1.25rem;
+      padding: 0;
+    }
+    .ai-md ul {
+      list-style-type: disc;
+    }
+    .ai-md ol {
+      list-style-type: decimal;
+    }
+    .ai-md li {
+      margin-bottom: 0.25rem;
+      line-height: 1.5;
+    }
+    .ai-md code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      background: #e2e8f0;
+      color: #0f172a;
+      padding: 0.08rem 0.32rem;
+      border-radius: 0.3rem;
+    }
+    .ai-md table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0.6rem 0;
+      font-size: 0.75rem;
+    }
+    .ai-md th, .ai-md td {
+      border: 1px solid #e2e8f0;
+      padding: 0.4rem 0.55rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    .ai-md th {
+      background: #f1f5f9;
+      font-weight: 700;
+      color: #0f172a;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -57,6 +116,9 @@
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
     <!-- Top KPI Strip (Includes Total Credit Limit & Utilization) -->
     <section id="kpi-bar" aria-label="Portfolio Summary"></section>
+
+    <!-- Approaching Payment Due Date Alert Banner (Shown when unpaid due dates are overdue or within 10 days) -->
+    <section id="due-date-alert-banner"></section>
 
     <!-- 12-Month Fee Renewal Countdown Banner (Shown when renewals are within 90 days) -->
     <section id="renewal-alert-banner"></section>
@@ -173,6 +235,298 @@
     </div>
   </div>
 
+  <!-- NEW MODAL: CARD EXTRAS (BILLING / CATEGORY, CASH BACK RATES, PROTECTIONS) -->
+  <div id="modal-card-extras" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden my-auto">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 id="extras-card-name" class="text-lg font-bold truncate">Card Settings</h2>
+            <span id="extras-card-cat-pill" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-white/15 text-white"></span>
+          </div>
+          <p class="text-xs text-slate-300 mt-0.5">Category filter, statement balance &amp; due date, cash back rates, and insurance/protections for AI Advisor</p>
+        </div>
+        <button type="button" data-close-modal-local="modal-card-extras" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 shrink-0">&#10005;</button>
+      </div>
+
+      <!-- Modal Tabs -->
+      <div class="px-4 sm:px-6 pt-3 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <button type="button" data-extras-tab="billing" class="px-3.5 py-2 rounded-t-xl text-xs font-bold whitespace-nowrap border-b-2 transition">
+          Billing &amp; Category
+        </button>
+        <button type="button" data-extras-tab="rates" class="px-3.5 py-2 rounded-t-xl text-xs font-bold whitespace-nowrap border-b-2 transition">
+          Cash Back / Rates <span id="extras-rates-count" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono-num">0</span>
+        </button>
+        <button type="button" data-extras-tab="protections" class="px-3.5 py-2 rounded-t-xl text-xs font-bold whitespace-nowrap border-b-2 transition">
+          Protections &amp; Insurance <span id="extras-prot-count" class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono-num">0</span>
+        </button>
+      </div>
+
+      <div class="p-5 sm:p-6 max-h-[72vh] overflow-y-auto">
+        <input type="hidden" id="extras-card-id" />
+
+        <!-- TAB 1: BILLING & CATEGORY -->
+        <form id="form-extras-billing" data-extras-panel="billing" class="space-y-4">
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Issuer Filter Category</label>
+              <span id="extras-autodetect-hint" class="text-[11px] font-semibold text-slate-500"></span>
+            </div>
+            <div class="flex flex-wrap gap-2" id="extras-cat-buttons">
+              <button type="button" data-pick-cat="" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition">Auto-Detect</button>
+              <button type="button" data-pick-cat="AMEX" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition">AMEX</button>
+              <button type="button" data-pick-cat="Chase" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition">Chase</button>
+              <button type="button" data-pick-cat="Citi" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition">Citi</button>
+              <button type="button" data-pick-cat="Others" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition">Others</button>
+            </div>
+            <input type="hidden" id="extras-filter-category" value="" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="extras-credit-limit" class="block text-xs font-semibold text-slate-700 mb-1">Credit Limit ($)</label>
+              <input type="number" id="extras-credit-limit" min="0" step="1" placeholder="e.g., 15000" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
+              <p class="text-[11px] text-slate-400 mt-1">Synced directly with card limit</p>
+            </div>
+            <div>
+              <label for="extras-stmt-balance" class="block text-xs font-semibold text-slate-700 mb-1">Current Statement Balance ($)</label>
+              <input type="number" id="extras-stmt-balance" min="0" step="0.01" placeholder="e.g., 1240.50" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
+              <p class="text-[11px] text-slate-400 mt-1">Used for utilization &amp; due date alerts</p>
+            </div>
+          </div>
+
+          <label class="flex items-start gap-2.5 p-3 rounded-xl bg-sky-50/70 border border-sky-200 cursor-pointer">
+            <input type="checkbox" id="extras-stmt-includes-bt" class="mt-0.5 w-4 h-4 rounded border-sky-300 text-sky-600" />
+            <span class="text-xs text-sky-950">
+              <strong>Statement balance already includes any active Balance Transfer</strong>
+              <span class="block text-[11px] text-sky-800/80">Keep checked to prevent double-counting when a card carries both a statement balance and a 0% BT balance.</span>
+            </span>
+          </label>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label for="extras-due-day" class="block text-xs font-semibold text-slate-700 mb-1">Monthly Due Day (1–31)</label>
+              <input type="number" id="extras-due-day" min="1" max="31" step="1" placeholder="e.g., 21" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
+              <p class="text-[11px] text-slate-400 mt-1">Automatically repeats every month (clamped for Feb)</p>
+            </div>
+            <div>
+              <label for="extras-due-date" class="block text-xs font-semibold text-slate-700 mb-1">Exact Next Due Date (Optional)</label>
+              <input type="date" id="extras-due-date" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono-num" />
+              <p class="text-[11px] text-slate-400 mt-1">Overrides monthly day if a specific due date shifted</p>
+            </div>
+          </div>
+
+          <label class="inline-flex items-center gap-2 text-xs font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl cursor-pointer">
+            <input type="checkbox" id="extras-cycle-paid" class="w-4 h-4 rounded border-emerald-300 text-emerald-600" />
+            <span>Mark current statement cycle as Paid (clears due alert &amp; excludes statement balance from utilization)</span>
+          </label>
+
+          <div id="extras-billing-preview" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700"></div>
+
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" data-close-modal-local="modal-card-extras" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Close</button>
+            <button type="submit" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 text-white hover:bg-indigo-600 transition">Save Billing &amp; Category</button>
+          </div>
+        </form>
+
+        <!-- TAB 2: CASH BACK / EARNING RATES -->
+        <div data-extras-panel="rates" class="hidden space-y-4">
+          <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="text-xs text-indigo-950">
+              <strong class="block">Auto-Pull Typical Earning Rates with Gemini AI</strong>
+              <span class="text-[11px] text-indigo-800">Saves you typing — review, edit, or add custom rotating/choice categories below.</span>
+            </div>
+            <button type="button" id="btn-ai-fetch-rates" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shrink-0">
+              Auto-Fetch Rates
+            </button>
+          </div>
+          <div id="rates-ai-feedback" class="text-[11px] font-semibold empty:hidden"></div>
+
+          <form id="form-extras-rate" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <input type="hidden" id="rate-edit-id" value="" />
+            <div class="flex items-center justify-between">
+              <span id="rate-form-heading" class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Add Cash Back / Earning Rate</span>
+              <button type="button" id="btn-cancel-rate-edit" class="hidden text-[11px] font-bold text-slate-500 hover:text-slate-800">Cancel Edit</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="rate-category" class="block text-[11px] font-semibold text-slate-700 mb-1">Spending Category *</label>
+                <input type="text" id="rate-category" list="dl-rate-categories" required placeholder="e.g., Dining, Groceries, Gas..." class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm" />
+              </div>
+              <div>
+                <label for="rate-value" class="block text-[11px] font-semibold text-slate-700 mb-1">Cash Back / Points Rate *</label>
+                <input type="text" id="rate-value" required placeholder="e.g., 4x pts, 3%, 5% up to $1,500/qtr" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm font-mono-num" />
+              </div>
+            </div>
+            <div>
+              <label for="rate-notes" class="block text-[11px] font-semibold text-slate-700 mb-1">Caps / Conditions / Notes</label>
+              <input type="text" id="rate-notes" placeholder="e.g., U.S. supermarkets up to $25k/yr, excludes Walmart/Target" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
+            </div>
+            <div class="flex justify-end">
+              <button type="submit" id="btn-save-rate" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">+ Save Rate</button>
+            </div>
+          </form>
+
+          <div id="extras-rates-list" class="space-y-2"></div>
+        </div>
+
+        <!-- TAB 3: PROTECTIONS & INSURANCE -->
+        <div data-extras-panel="protections" class="hidden space-y-4">
+          <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="text-xs text-emerald-950">
+              <strong class="block">Auto-Pull Insurance &amp; Purchase Protections with Gemini AI</strong>
+              <span class="text-[11px] text-emerald-800">Rental car coverage, extended warranty, return protection, cell phone coverage &amp; more.</span>
+            </div>
+            <button type="button" id="btn-ai-fetch-prots" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 shrink-0">
+              Auto-Fetch Protections
+            </button>
+          </div>
+          <div id="prots-ai-feedback" class="text-[11px] font-semibold empty:hidden"></div>
+
+          <form id="form-extras-prot" class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <input type="hidden" id="prot-edit-id" value="" />
+            <div class="flex items-center justify-between">
+              <span id="prot-form-heading" class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Add Protection / Insurance Benefit</span>
+              <button type="button" id="btn-cancel-prot-edit" class="hidden text-[11px] font-bold text-slate-500 hover:text-slate-800">Cancel Edit</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-1">
+                <label for="prot-type" class="block text-[11px] font-semibold text-slate-700 mb-1">Benefit / Coverage *</label>
+                <input type="text" id="prot-type" list="dl-protection-types" required placeholder="e.g., Rental Car Insurance" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
+              </div>
+              <div>
+                <label for="prot-level" class="block text-[11px] font-semibold text-slate-700 mb-1">Level / Term</label>
+                <input type="text" id="prot-level" placeholder="e.g., Primary, +1 Year, 90d" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
+              </div>
+              <div>
+                <label for="prot-max" class="block text-[11px] font-semibold text-slate-700 mb-1">Max Limit / Cap</label>
+                <input type="text" id="prot-max" placeholder="e.g., $75,000, $300/item" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono-num" />
+              </div>
+            </div>
+            <div>
+              <label for="prot-notes" class="block text-[11px] font-semibold text-slate-700 mb-1">Coverage Details / Exclusions</label>
+              <input type="text" id="prot-notes" placeholder="e.g., Decline rental CDW; covers theft &amp; collision; excludes certain countries/trucks" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs" />
+            </div>
+            <div class="flex justify-end">
+              <button type="submit" id="btn-save-prot" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700">+ Save Protection</button>
+            </div>
+          </form>
+
+          <div id="extras-prots-list" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEW MODAL: AI CARD ADVISOR -->
+  <div id="modal-ai-advisor" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-3xl w-full overflow-hidden my-auto">
+      <div class="px-6 py-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-extrabold flex items-center gap-2">
+            <span>&#10024; AI Card Advisor</span>
+          </h2>
+          <p class="text-xs text-slate-300 mt-0.5">Reads every card's earning rates, insurance protections, active offers, credits &amp; due dates you entered</p>
+        </div>
+        <button type="button" data-close-modal-local="modal-ai-advisor" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 shrink-0">&#10005;</button>
+      </div>
+
+      <div class="p-5 sm:p-6 max-h-[78vh] overflow-y-auto space-y-4">
+        <!-- Context Status Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <span id="advisor-context-stats" class="text-xs font-bold text-slate-700"></span>
+          <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" id="advisor-inc-offers" checked class="rounded border-slate-300 text-indigo-600" />
+              <span>Offers &amp; Credits</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" id="advisor-inc-billing" checked class="rounded border-slate-300 text-indigo-600" />
+              <span>Due Dates &amp; Util</span>
+            </label>
+            <button type="button" id="btn-advisor-copy-ctx" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 font-bold">
+              Copy Context
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick Prompts -->
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" data-quick-prompt="Which of my cards has the best rental car insurance (compare Primary vs Secondary, limits, and caveats)? Recommend one." class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition">Rental car insurance?</button>
+          <button type="button" data-quick-prompt="I am making a major electronics purchase (laptop/TV) soon. Which card gives me the best combination of extended warranty, return protection, purchase protection, cash back, and any active offer?" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition">Electronics warranty + return?</button>
+          <button type="button" data-quick-prompt="Which of my cards gives the best cash back or points for Dining and Groceries? Rank top options from my saved earning rates." class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition">Best dining &amp; groceries?</button>
+          <button type="button" data-quick-prompt="Which card offers the strongest purchase protection and cell phone protection based on what I have entered?" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition">Purchase &amp; phone protection?</button>
+          <button type="button" data-quick-prompt="Review my upcoming payment due dates, statement balances, utilization percentages, and any open merchant offers or expiring credits I should act on first." class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100 transition">Due dates &amp; utilization review</button>
+        </div>
+
+        <!-- Question Input -->
+        <div class="space-y-2">
+          <label for="advisor-question" class="block text-xs font-bold text-slate-700">Ask about a purchase, category, warranty, return protection, or rental coverage:</label>
+          <textarea id="advisor-question" rows="3" placeholder="e.g., I'm booking a 5-day rental car and hotel, OR I'm buying a $900 appliance at Costco — which card should I use for best cash back + coverage?" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="advisor-status" class="text-xs font-semibold text-slate-500"></span>
+            <div class="flex items-center gap-2 ml-auto">
+              <button type="button" id="btn-advisor-clear" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Clear</button>
+              <button type="button" id="btn-advisor-ask" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">
+                <span id="advisor-ask-label">Ask Gemini AI</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI Response Output -->
+        <div id="advisor-response-wrap" class="hidden p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+            <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-700">AI Recommendation</span>
+            <button type="button" id="btn-advisor-copy-ans" class="text-[11px] font-bold text-slate-600 hover:text-slate-900 px-2 py-0.5 rounded bg-white border border-slate-200">Copy Answer</button>
+          </div>
+          <div id="advisor-response-body" class="ai-md text-xs sm:text-sm text-slate-800"></div>
+        </div>
+
+        <!-- Session History -->
+        <div id="advisor-history-wrap" class="hidden space-y-2 pt-2 border-t border-slate-100">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Recent Questions (This Session)</div>
+          <div id="advisor-history-list" class="space-y-1.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Datalists for Quick Manual Entry -->
+  <datalist id="dl-rate-categories">
+    <option value="Dining / Restaurants"></option>
+    <option value="Groceries / Supermarkets"></option>
+    <option value="Gas / EV Charging"></option>
+    <option value="Travel (General)"></option>
+    <option value="Flights / Airfare"></option>
+    <option value="Hotels"></option>
+    <option value="Transit / Rideshare"></option>
+    <option value="Online Retail"></option>
+    <option value="Wholesale Clubs"></option>
+    <option value="Drugstores / Pharmacy"></option>
+    <option value="Streaming Services"></option>
+    <option value="Utilities / Internet"></option>
+    <option value="Entertainment"></option>
+    <option value="Rent"></option>
+    <option value="Everything Else"></option>
+  </datalist>
+
+  <datalist id="dl-protection-types">
+    <option value="Rental Car Insurance"></option>
+    <option value="Extended Warranty"></option>
+    <option value="Return Protection"></option>
+    <option value="Purchase Protection"></option>
+    <option value="Cell Phone Protection"></option>
+    <option value="Trip Cancellation / Interruption"></option>
+    <option value="Trip Delay Reimbursement"></option>
+    <option value="Baggage Delay Insurance"></option>
+    <option value="Lost Luggage Reimbursement"></option>
+    <option value="No Foreign Transaction Fee"></option>
+    <option value="Price Protection"></option>
+    <option value="Roadside Assistance"></option>
+    <option value="Event Ticket Protection"></option>
+  </datalist>
+
   <!-- Shared Modals & Toast Mounts (Rendered by shared.js) -->
   <div id="shared-modals-mount"></div>
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
@@ -182,6 +536,457 @@
     (function () {
       'use strict';
       const PP = window.PerkPulse;
+
+      // -----------------------------------------------------------------------
+      // 0. NEW HELPERS: ISSUER CATEGORY, DUE DATES, UTILIZATION, AI CONTEXT
+      // -----------------------------------------------------------------------
+      const ISSUER_FILTER_KEY = 'perkpulse_issuer_filter_v1';
+      const FILTER_OPTIONS = ['ALL', 'AMEX', 'Chase', 'Citi', 'Others'];
+      const CUSTOM_CATS = ['AMEX', 'Chase', 'Citi', 'Others'];
+      const DUE_ALERT_DAYS = 10;
+
+      let activeIssuerFilter = 'ALL';
+      try {
+        const saved = localStorage.getItem(ISSUER_FILTER_KEY);
+        if (saved && FILTER_OPTIONS.includes(saved)) activeIssuerFilter = saved;
+      } catch (_) {}
+
+      let advisorHistory = [];
+      let lastAdvisorAnswerText = '';
+      let activeExtrasTab = 'billing';
+
+      function autoDetectIssuerCategory(card) {
+        const hay = `${card.issuer || ''} ${card.name || ''}`.toLowerCase();
+        if (hay.includes('amex') || hay.includes('american express')) return 'AMEX';
+        if (hay.includes('chase')) return 'Chase';
+        if (hay.includes('citi')) return 'Citi';
+        return 'Others';
+      }
+
+      function getCardCategory(card) {
+        const manual = String(card.filterCategory || '').trim();
+        if (CUSTOM_CATS.includes(manual)) return manual;
+        return autoDetectIssuerCategory(card);
+      }
+
+      function getCategoryBadgeClass(cat) {
+        if (cat === 'AMEX') return 'bg-sky-100 text-sky-900 border-sky-200';
+        if (cat === 'Chase') return 'bg-indigo-100 text-indigo-900 border-indigo-200';
+        if (cat === 'Citi') return 'bg-blue-100 text-blue-900 border-blue-200';
+        return 'bg-slate-100 text-slate-700 border-slate-200';
+      }
+
+      function parseIsoLocal(iso) {
+        const m = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!m) return null;
+        return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      }
+
+      function formatShortDate(d) {
+        return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      }
+
+      function getTodayLocal() {
+        const fromPP = typeof PP.getTodayIsoDate === 'function' ? parseIsoLocal(PP.getTodayIsoDate()) : null;
+        if (fromPP) return fromPP;
+        const now = new Date();
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      }
+
+      function makeClampedDate(year, monthIdx, day) {
+        const lastDay = new Date(year, monthIdx + 1, 0).getDate();
+        return new Date(year, monthIdx, Math.min(Math.max(1, day), lastDay));
+      }
+
+      function toCycleKey(d) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      }
+
+      function daysBetweenLocal(fromDate, toDate) {
+        const msPerDay = 86400000;
+        const u1 = Date.UTC(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
+        const u2 = Date.UTC(toDate.getFullYear(), toDate.getMonth(), toDate.getDate());
+        return Math.round((u2 - u1) / msPerDay);
+      }
+
+      function getCardDueDateInfo(card) {
+        const today = getTodayLocal();
+        const dueDayRaw = Number(card.dueDay) || 0;
+        const dueDay = dueDayRaw >= 1 && dueDayRaw <= 31 ? Math.floor(dueDayRaw) : 0;
+        const exactDate = parseIsoLocal(card.dueDate);
+        const stmtBal = Math.max(0, Number(card.statementBalance) || 0);
+        const lastPaid = String(card.lastPaidDueKey || '').trim();
+
+        let targetDate = null;
+        let cycleKey = '';
+        let source = '';
+
+        if (exactDate) {
+          const daysExact = daysBetweenLocal(today, exactDate);
+          const exactKey = toCycleKey(exactDate);
+          const paidExact = lastPaid === exactKey;
+          // If exact override is recent (>= -14d) or in future, or unpaid with no monthly dueDay, keep it
+          if (daysExact >= -14 || !dueDay || !paidExact) {
+            targetDate = exactDate;
+            cycleKey = exactKey;
+            source = 'exact';
+          }
+        }
+
+        if (!targetDate && dueDay > 0) {
+          const thisMonthDue = makeClampedDate(today.getFullYear(), today.getMonth(), dueDay);
+          const thisKey = toCycleKey(thisMonthDue);
+          const daysThis = daysBetweenLocal(today, thisMonthDue);
+          const paidThis = lastPaid === thisKey;
+
+          if (daysThis >= 0) {
+            targetDate = thisMonthDue;
+            cycleKey = thisKey;
+          } else if (daysThis >= -7 && !paidThis && stmtBal > 0) {
+            // Recently passed unpaid statement balance -> alert overdue!
+            targetDate = thisMonthDue;
+            cycleKey = thisKey;
+          } else {
+            targetDate = makeClampedDate(today.getFullYear(), today.getMonth() + 1, dueDay);
+            cycleKey = toCycleKey(targetDate);
+          }
+          source = 'monthly';
+        }
+
+        if (!targetDate) {
+          return null;
+        }
+
+        const daysUntil = daysBetweenLocal(today, targetDate);
+        const isPaid = lastPaid === cycleKey;
+        const isOverdue = !isPaid && daysUntil < 0;
+        const isDueSoon = !isPaid && daysUntil <= DUE_ALERT_DAYS;
+        const isUrgent = !isPaid && daysUntil <= 3;
+
+        let countdownText = '';
+        if (isPaid) {
+          countdownText = `Paid (${formatShortDate(targetDate)})`;
+        } else if (daysUntil < 0) {
+          countdownText = `Overdue ${Math.abs(daysUntil)}d`;
+        } else if (daysUntil === 0) {
+          countdownText = 'Due Today!';
+        } else if (daysUntil === 1) {
+          countdownText = 'Due Tomorrow';
+        } else {
+          countdownText = `Due in ${daysUntil}d`;
+        }
+
+        let badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
+        if (isPaid) {
+          badgeClass = 'bg-emerald-50 text-emerald-800 border-emerald-200';
+        } else if (isOverdue || isUrgent) {
+          badgeClass = 'bg-rose-100 text-rose-800 border-rose-200';
+        } else if (daysUntil <= 7) {
+          badgeClass = 'bg-amber-100 text-amber-900 border-amber-200';
+        } else if (isDueSoon) {
+          badgeClass = 'bg-sky-100 text-sky-900 border-sky-200';
+        }
+
+        return {
+          targetDate,
+          dateLabel: formatShortDate(targetDate),
+          cycleKey,
+          daysUntil,
+          isPaid,
+          isOverdue,
+          isDueSoon,
+          isUrgent,
+          countdownText,
+          badgeClass,
+          source,
+          statementBalance: stmtBal
+        };
+      }
+
+      function formatUtilPct(pct) {
+        if (!pct || pct <= 0) return '0%';
+        if (pct < 10 && Math.abs(pct - Math.round(pct)) >= 0.05) return `${pct.toFixed(1)}%`;
+        return `${Math.round(pct)}%`;
+      }
+
+      function getEnhancedCardUtil(card) {
+        const base = PP.getCardUtilizationInfo(card) || {
+          creditLimit: Number(card.creditLimit) || 0,
+          usedBalance: 0,
+          hasActiveBt: false
+        };
+        const due = getCardDueDateInfo(card);
+        const creditLimit = Math.max(0, Number(base.creditLimit || card.creditLimit) || 0);
+        const activeBtBalance = base.hasActiveBt ? Math.max(0, Number(base.usedBalance) || 0) : 0;
+        const rawStmtBalance = Math.max(0, Number(card.statementBalance) || 0);
+        const isStmtPaid = due ? due.isPaid : (String(card.lastPaidDueKey || '') === PP.state.activeMonth);
+        const effectiveStmtBalance = isStmtPaid ? 0 : rawStmtBalance;
+        const stmtIncludesBt = card.statementIncludesBt !== false;
+
+        let usedBalance = 0;
+        if (stmtIncludesBt) {
+          usedBalance = Math.max(effectiveStmtBalance, activeBtBalance);
+        } else {
+          usedBalance = effectiveStmtBalance + activeBtBalance;
+        }
+
+        const utilizationPct = creditLimit > 0 ? Math.round((usedBalance / creditLimit) * 1000) / 10 : 0;
+        const availableCredit = Math.max(0, creditLimit - usedBalance);
+        const barWidthPct = usedBalance > 0 ? Math.min(100, Math.max(3, Math.round(utilizationPct))) : 0;
+
+        let barColor = 'bg-emerald-500';
+        let badgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        if (utilizationPct >= 70) {
+          barColor = 'bg-rose-500';
+          badgeClass = 'bg-rose-100 text-rose-800 border-rose-200';
+        } else if (utilizationPct >= 30) {
+          barColor = 'bg-amber-500';
+          badgeClass = 'bg-amber-100 text-amber-900 border-amber-200';
+        } else if (activeBtBalance > 0 && effectiveStmtBalance === 0) {
+          barColor = 'bg-sky-600';
+          badgeClass = 'bg-sky-100 text-sky-900 border-sky-200';
+        }
+
+        return {
+          creditLimit,
+          rawStmtBalance,
+          effectiveStmtBalance,
+          activeBtBalance,
+          hasActiveBt: Boolean(base.hasActiveBt && activeBtBalance > 0),
+          hasStatementBalance: effectiveStmtBalance > 0,
+          isStmtPaid,
+          stmtIncludesBt,
+          usedBalance,
+          availableCredit,
+          utilizationPct,
+          utilizationLabel: formatUtilPct(utilizationPct),
+          barWidthPct,
+          barColor,
+          badgeClass
+        };
+      }
+
+      function getEnhancedPortfolioCreditSummary(cards) {
+        let totalLimit = 0;
+        let totalUsed = 0;
+        let totalStmtBalance = 0;
+        let totalActiveBtBalance = 0;
+        let dueSoonCount = 0;
+
+        for (const card of cards) {
+          const u = getEnhancedCardUtil(card);
+          totalLimit += u.creditLimit;
+          totalUsed += u.usedBalance;
+          totalStmtBalance += u.effectiveStmtBalance;
+          totalActiveBtBalance += u.activeBtBalance;
+
+          const due = getCardDueDateInfo(card);
+          if (due && due.isDueSoon) dueSoonCount++;
+        }
+
+        const totalAvailableCredit = Math.max(0, totalLimit - totalUsed);
+        const portfolioUtilizationPct = totalLimit > 0 ? Math.round((totalUsed / totalLimit) * 1000) / 10 : 0;
+
+        return {
+          totalLimit,
+          totalUsed,
+          totalStmtBalance,
+          totalActiveBtBalance,
+          totalAvailableCredit,
+          portfolioUtilizationPct,
+          utilizationLabel: formatUtilPct(portfolioUtilizationPct),
+          dueSoonCount
+        };
+      }
+
+      function getExtrasCounts() {
+        let rates = 0;
+        let prots = 0;
+        let openOffers = 0;
+        for (const c of PP.state.cards) {
+          rates += Array.isArray(c.earningRates) ? c.earningRates.length : 0;
+          prots += Array.isArray(c.protections) ? c.protections.length : 0;
+          openOffers += Array.isArray(c.offers) ? c.offers.filter(o => !o.redeemed).length : 0;
+        }
+        return { cards: PP.state.cards.length, rates, prots, openOffers };
+      }
+
+      function buildWalletAdvisorContext(includeOffers = true, includeBilling = true) {
+        const lines = [];
+        lines.push(`TODAY: ${PP.getTodayIsoDate()} | ACTIVE MONTH: ${PP.state.activeMonth} | TOTAL CARDS: ${PP.state.cards.length}`);
+        lines.push('---');
+
+        PP.state.cards.forEach((card, idx) => {
+          const cat = getCardCategory(card);
+          const val = PP.getCardPointsValuation(card, PP.state.activeMonth);
+          const fee = Number(card.annualFee) || 0;
+          const rates = Array.isArray(card.earningRates) ? card.earningRates : [];
+          const prots = Array.isArray(card.protections) ? card.protections : [];
+          lines.push(`[Card ${idx + 1}] ${card.name} (Issuer: ${card.issuer || 'N/A'} | Category: ${cat} | Annual Fee: $${fee} | Program: ${val.prog?.name || 'Points'} ~${val.bestTier?.cpp || 1}¢ best / ${val.worstTier?.cpp || 1}¢ floor)`);
+
+          if (rates.length > 0) {
+            lines.push(`  Cash Back / Earning Rates:`);
+            rates.forEach(r => {
+              lines.push(`    - ${r.category}: ${r.rate}${r.notes ? ` (${r.notes})` : ''}`);
+            });
+          } else {
+            lines.push(`  Cash Back / Earning Rates: (none entered manually yet)`);
+          }
+
+          if (prots.length > 0) {
+            lines.push(`  Protections / Insurance Benefits:`);
+            prots.forEach(p => {
+              const meta = [p.coverageLevel, p.maxAmount].filter(Boolean).join(', ');
+              lines.push(`    - ${p.type}${meta ? ` [${meta}]` : ''}${p.notes ? `: ${p.notes}` : ''}`);
+            });
+          } else {
+            lines.push(`  Protections / Insurance Benefits: (none entered manually yet)`);
+          }
+
+          if (includeOffers) {
+            const openOffers = (card.offers || []).filter(o => !o.redeemed);
+            if (openOffers.length > 0) {
+              lines.push(`  Active Unredeemed Merchant Offers:`);
+              openOffers.forEach(o => {
+                lines.push(`    - ${o.title} (+$${o.amount}${o.category ? `, ${o.category}` : ''}${o.expiresAt ? `, expires ${o.expiresAt}` : ''}${o.notes ? ` — ${o.notes}` : ''})`);
+              });
+            }
+            const openBenefits = (card.benefits || []).filter(b => {
+              const pk = PP.getPeriodKey(b.frequency, PP.state.activeMonth);
+              return !b.claimedPeriods?.[pk];
+            });
+            if (openBenefits.length > 0) {
+              lines.push(`  Unclaimed Current-Period Credits:`);
+              openBenefits.forEach(b => {
+                lines.push(`    - ${b.title} ($${b.amount}, ${b.frequency}${b.category ? `, ${b.category}` : ''})`);
+              });
+            }
+          }
+
+          if (includeBilling) {
+            const u = getEnhancedCardUtil(card);
+            const due = getCardDueDateInfo(card);
+            const parts = [];
+            if (u.creditLimit > 0) parts.push(`Limit: $${u.creditLimit}`);
+            if (u.rawStmtBalance > 0) parts.push(`Stmt Bal: $${u.rawStmtBalance}${u.isStmtPaid ? ' (PAID)' : ''}`);
+            if (u.activeBtBalance > 0) parts.push(`Active BT: $${u.activeBtBalance}`);
+            if (u.creditLimit > 0) parts.push(`Util: ${u.utilizationLabel}`);
+            if (due) parts.push(`Due: ${due.dateLabel} (${due.countdownText})`);
+            if (parts.length > 0) lines.push(`  Billing & Due Date: ${parts.join(' | ')}`);
+          }
+          lines.push('');
+        });
+
+        return lines.join('\n');
+      }
+
+      function renderSafeMarkdown(rawText) {
+        const escaped = PP.escapeHtml(String(rawText || ''));
+        const lines = escaped.split(/\r?\n/);
+        let html = '';
+        let inUl = false;
+        let inOl = false;
+        let inTable = false;
+
+        const closeLists = () => {
+          if (inUl) { html += '</ul>'; inUl = false; }
+          if (inOl) { html += '</ol>'; inOl = false; }
+        };
+        const closeTable = () => {
+          if (inTable) { html += '</tbody></table>'; inTable = false; }
+        };
+        const formatInline = (s) => s
+          .replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/(^|\s)\*([^*]+)\*(?=$|\s|[.,;:!?)])/g, '$1<em>$2</em>');
+
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (!line) {
+            closeLists();
+            closeTable();
+            continue;
+          }
+
+          // Pipe table row
+          if (line.startsWith('|') && line.endsWith('|')) {
+            closeLists();
+            const cells = line.slice(1, -1).split('|').map(c => c.trim());
+            const isSep = cells.every(c => /^:?-{2,}:?$/.test(c));
+            if (isSep) continue;
+            if (!inTable) {
+              inTable = true;
+              html += '<table><thead><tr>' + cells.map(c => `<th>${formatInline(c)}</th>`).join('') + '</tr></thead><tbody>';
+            } else {
+              html += '<tr>' + cells.map(c => `<td>${formatInline(c)}</td>`).join('') + '</tr>';
+            }
+            continue;
+          } else {
+            closeTable();
+          }
+
+          // Headings
+          if (/^###\s+/.test(line)) {
+            closeLists();
+            html += `<h4>${formatInline(line.replace(/^###\s+/, ''))}</h4>`;
+          } else if (/^##?\s+/.test(line)) {
+            closeLists();
+            html += `<h3>${formatInline(line.replace(/^##?\s+/, ''))}</h3>`;
+          } else if (/^[-*•]\s+/.test(line)) {
+            if (inOl) { html += '</ol>'; inOl = false; }
+            if (!inUl) { html += '<ul>'; inUl = true; }
+            html += `<li>${formatInline(line.replace(/^[-*•]\s+/, ''))}</li>`;
+          } else if (/^\d+\.\s+/.test(line)) {
+            if (inUl) { html += '</ul>'; inUl = false; }
+            if (!inOl) { html += '<ol>'; inOl = true; }
+            html += `<li>${formatInline(line.replace(/^\d+\.\s+/, ''))}</li>`;
+          } else {
+            closeLists();
+            html += `<p>${formatInline(line)}</p>`;
+          }
+        }
+        closeLists();
+        closeTable();
+        return html;
+      }
+
+      function localOpenModal(id) {
+        if (typeof PP.openModal === 'function') {
+          PP.openModal(id);
+        }
+        document.getElementById(id)?.classList.remove('hidden');
+      }
+
+      function localCloseModal(id) {
+        if (typeof PP.closeModal === 'function') {
+          PP.closeModal(id);
+        }
+        document.getElementById(id)?.classList.add('hidden');
+      }
+
+      function extractJsonArray(resp) {
+        const cleaned = String(resp || '').replace(/```json/gi, '').replace(/```/g, '').trim();
+        const m = cleaned.match(/\[[\s\S]*\]/);
+        if (!m) throw new Error('Could not find JSON array in AI response.');
+        const arr = JSON.parse(m[0]);
+        if (!Array.isArray(arr)) throw new Error('AI response was not a list.');
+        return arr;
+      }
+
+      function toggleCardPaid(card) {
+        const due = getCardDueDateInfo(card);
+        const key = due ? due.cycleKey : PP.state.activeMonth;
+        if (card.lastPaidDueKey === key) {
+          card.lastPaidDueKey = '';
+          PP.saveState(false);
+          PP.showToast(`Unmarked "${card.name}" as paid.`, 'info');
+        } else {
+          card.lastPaidDueKey = key;
+          PP.saveState(false);
+          PP.showToast(`Marked "${card.name}" statement paid!`);
+        }
+        renderWalletPage();
+      }
 
       // -----------------------------------------------------------------------
       // 1. CARD SWITCHER SUB-HEADER
@@ -194,10 +999,17 @@
         const pillsHtml = PP.state.cards.map(card => {
           const isSelected = PP.state.selectedView === card.id;
           const ren = PP.getCardRenewalInfo(card, PP.state.activeMonth);
-          const util = PP.getCardUtilizationInfo(card);
-          const dotHtml = ren && ren.inRenewalWindow
-            ? `<span class="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="Renewal approaching"></span>`
-            : (util.hasActiveBt ? `<span class="w-2 h-2 rounded-full bg-sky-400 shrink-0" title="Active balance transfer"></span>` : '');
+          const util = getEnhancedCardUtil(card);
+          const due = getCardDueDateInfo(card);
+
+          let dotHtml = '';
+          if (due && !due.isPaid && due.daysUntil <= 5) {
+            dotHtml = `<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0" title="${PP.escapeHtml(due.countdownText)}"></span>`;
+          } else if (ren && ren.inRenewalWindow) {
+            dotHtml = `<span class="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="Renewal approaching"></span>`;
+          } else if (util.hasActiveBt) {
+            dotHtml = `<span class="w-2 h-2 rounded-full bg-sky-400 shrink-0" title="Active balance transfer"></span>`;
+          }
 
           return `
             <button type="button" data-select-view="${PP.escapeHtml(card.id)}" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition ${
@@ -222,9 +1034,14 @@
                 <span>All Cards (${PP.state.cards.length})</span>
               </button>
               ${pillsHtml}
-              <button type="button" id="btn-header-add-card" class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition ml-auto shrink-0">
-                <span>+ Add Card</span>
-              </button>
+              <div class="flex items-center gap-1.5 ml-auto shrink-0">
+                <button type="button" id="btn-header-ask-ai" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition">
+                  <span>&#10024; Ask AI</span>
+                </button>
+                <button type="button" id="btn-header-add-card" class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition">
+                  <span>+ Add Card</span>
+                </button>
+              </div>
             </div>
           </div>
         `;
@@ -237,10 +1054,11 @@
           });
         });
         document.getElementById('btn-header-add-card')?.addEventListener('click', () => PP.openAddCardModal());
+        document.getElementById('btn-header-ask-ai')?.addEventListener('click', () => openAiAdvisorModal());
       }
 
       // -----------------------------------------------------------------------
-      // 2. TOP KPI BAR (INCLUDING TOTAL CREDIT LIMIT & UTILIZATION)
+      // 2. TOP KPI BAR (INCLUDING TOTAL CREDIT LIMIT, STATEMENT BAL & UTILIZATION)
       // -----------------------------------------------------------------------
       function renderKpiBar() {
         const el = document.getElementById('kpi-bar');
@@ -264,7 +1082,7 @@
         }
 
         const netFeeOffset = totalRealizedYtd - totalFees;
-        const creditSummary = PP.getPortfolioCreditSummary(PP.state.cards);
+        const creditSummary = getEnhancedPortfolioCreditSummary(PP.state.cards);
 
         let utilBarClass = 'bg-emerald-500';
         let utilBadgeClass = 'bg-emerald-50 text-emerald-800 border-emerald-200';
@@ -274,11 +1092,15 @@
         } else if (creditSummary.portfolioUtilizationPct >= 30) {
           utilBarClass = 'bg-amber-500';
           utilBadgeClass = 'bg-amber-50 text-amber-800 border-amber-200';
-        } else if (creditSummary.totalActiveBtBalance > 0) {
+        } else if (creditSummary.totalActiveBtBalance > 0 && creditSummary.totalStmtBalance === 0) {
           utilBarClass = 'bg-sky-600';
           utilBadgeClass = 'bg-sky-50 text-sky-800 border-sky-200';
         }
-        const utilWidth = Math.min(100, Math.max(creditSummary.totalActiveBtBalance > 0 ? 4 : 0, Math.round(creditSummary.portfolioUtilizationPct)));
+        const utilWidth = creditSummary.totalUsed > 0
+          ? Math.min(100, Math.max(4, Math.round(creditSummary.portfolioUtilizationPct)))
+          : 0;
+
+        const usedTooltip = `Statement Bal: ${PP.formatMoney(creditSummary.totalStmtBalance)} | Active BT: ${PP.formatMoney(creditSummary.totalActiveBtBalance)}`;
 
         el.innerHTML = `
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
@@ -316,11 +1138,11 @@
             </div>
 
             <!-- KPI 5: Total Credit Limit & Utilization -->
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs sm:col-span-2 lg:col-span-1">
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs sm:col-span-2 lg:col-span-1" title="${PP.escapeHtml(usedTooltip)}">
               <div class="flex items-center justify-between gap-1">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Credit Limit</span>
                 <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold font-mono-num border ${utilBadgeClass}">
-                  ${creditSummary.portfolioUtilizationPct}% Util
+                  ${creditSummary.utilizationLabel} Util
                 </span>
               </div>
               <div class="text-2xl font-extrabold font-mono-num text-slate-900 mt-1">${PP.formatMoney(creditSummary.totalLimit)}</div>
@@ -328,16 +1150,83 @@
                 <div class="h-full ${utilBarClass} rounded-full transition-all duration-300" style="width: ${utilWidth}%"></div>
               </div>
               <div class="flex items-center justify-between text-[11px] text-slate-500 mt-1.5 font-mono-num">
-                <span>BT Used: <strong class="text-slate-800">${PP.formatMoney(creditSummary.totalActiveBtBalance)}</strong></span>
+                <span>Used: <strong class="text-slate-800">${PP.formatMoney(creditSummary.totalUsed)}</strong></span>
                 <span>Avail: <strong class="text-emerald-700">${PP.formatMoney(creditSummary.totalAvailableCredit)}</strong></span>
               </div>
+              ${creditSummary.dueSoonCount > 0 ? `<div class="text-[10px] font-bold text-rose-700 mt-1">&#9679; ${creditSummary.dueSoonCount} payment${creditSummary.dueSoonCount === 1 ? '' : 's'} due &le;${DUE_ALERT_DAYS}d</div>` : ''}
             </div>
           </div>
         `;
       }
 
       // -----------------------------------------------------------------------
-      // 3. 12-MONTH FEE RENEWAL COUNTDOWN BANNER
+      // 3A. APPROACHING PAYMENT DUE DATE BANNER
+      // -----------------------------------------------------------------------
+      function renderDueDateAlertBanner() {
+        const el = document.getElementById('due-date-alert-banner');
+        if (!el) return;
+
+        const upcoming = PP.state.cards
+          .map(card => ({ card, due: getCardDueDateInfo(card) }))
+          .filter(item => item.due && item.due.isDueSoon)
+          .sort((a, b) => a.due.daysUntil - b.due.daysUntil);
+
+        if (upcoming.length === 0) {
+          el.innerHTML = '';
+          return;
+        }
+
+        const hasUrgent = upcoming.some(i => i.due.isOverdue || i.due.isUrgent);
+        const boxClass = hasUrgent
+          ? 'bg-rose-50 border-rose-200'
+          : 'bg-sky-50 border-sky-200';
+        const pillClass = hasUrgent
+          ? 'bg-rose-200/80 text-rose-950'
+          : 'bg-sky-200/80 text-sky-950';
+        const titleClass = hasUrgent ? 'text-rose-950' : 'text-sky-950';
+        const itemTextClass = hasUrgent ? 'text-rose-900' : 'text-sky-900';
+
+        el.innerHTML = `
+          <div class="${boxClass} border rounded-2xl p-4 space-y-2.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold uppercase tracking-wider ${pillClass}">Payment Due Alert</span>
+              <span class="text-xs font-bold ${titleClass}">${upcoming.length} unpaid statement${upcoming.length === 1 ? '' : 's'} due within ${DUE_ALERT_DAYS} days (or overdue)</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              ${upcoming.map(({ card, due }) => `
+                <div class="inline-flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-white/85 border ${due.isOverdue || due.isUrgent ? 'border-rose-200' : 'border-sky-200'} text-xs ${itemTextClass}">
+                  <button type="button" data-due-jump="${PP.escapeHtml(card.id)}" class="font-bold underline hover:opacity-80">
+                    ${PP.escapeHtml(card.name)}
+                  </button>
+                  <span class="font-semibold">${due.countdownText} (${due.dateLabel})</span>
+                  ${due.statementBalance > 0 ? `<span class="font-mono-num font-bold text-slate-900">${PP.formatMoneyExact(due.statementBalance)}</span>` : ''}
+                  <button type="button" data-due-mark-paid="${PP.escapeHtml(card.id)}" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-600 text-white hover:bg-emerald-700">
+                    Mark Paid
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+
+        el.querySelectorAll('[data-due-jump]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            PP.state.selectedView = btn.dataset.dueJump;
+            PP.saveState(false);
+            renderWalletPage();
+          });
+        });
+
+        el.querySelectorAll('[data-due-mark-paid]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const card = PP.state.cards.find(c => c.id === btn.dataset.dueMarkPaid);
+            if (card) toggleCardPaid(card);
+          });
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // 3B. 12-MONTH FEE RENEWAL COUNTDOWN BANNER (UNCHANGED)
       // -----------------------------------------------------------------------
       function renderRenewalAlertBanner() {
         const el = document.getElementById('renewal-alert-banner');
@@ -381,38 +1270,80 @@
       }
 
       // -----------------------------------------------------------------------
-      // 4. UTILIZATION & RENEWAL SUB-COMPONENTS
+      // 4. UTILIZATION, DUE DATE & RENEWAL SUB-COMPONENTS
       // -----------------------------------------------------------------------
       function buildUtilizationHtml(card, compact = false) {
-        const util = PP.getCardUtilizationInfo(card);
-        if (util.creditLimit <= 0 && !util.hasActiveBt) return '';
+        const util = getEnhancedCardUtil(card);
+        if (util.creditLimit <= 0 && !util.hasActiveBt && util.rawStmtBalance <= 0) return '';
 
-        if (!util.hasActiveBt) {
+        if (util.usedBalance <= 0 && !util.hasActiveBt) {
           return `
             <div class="flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80">
               <span class="font-semibold text-slate-500">Total Credit Limit</span>
-              <span class="font-mono-num font-bold text-slate-900">${PP.formatMoney(util.creditLimit)} <span class="text-[11px] font-normal text-emerald-700">(0% BT Util)</span></span>
+              <span class="font-mono-num font-bold text-slate-900">${PP.formatMoney(util.creditLimit)} <span class="text-[11px] font-normal text-emerald-700">(0% Util${util.isStmtPaid && util.rawStmtBalance > 0 ? ' • Paid' : ''})</span></span>
             </div>
           `;
         }
 
+        const boxTint = util.utilizationPct >= 70
+          ? 'bg-rose-50/60 border-rose-200'
+          : (util.utilizationPct >= 30 ? 'bg-amber-50/60 border-amber-200' : 'bg-sky-50/70 border-sky-200');
+        const headingTint = util.utilizationPct >= 70
+          ? 'text-rose-950'
+          : (util.utilizationPct >= 30 ? 'text-amber-950' : 'text-sky-950');
+
+        const breakdownParts = [];
+        if (util.effectiveStmtBalance > 0) breakdownParts.push(`Stmt: ${PP.formatMoneyExact(util.effectiveStmtBalance)}`);
+        if (util.hasActiveBt) breakdownParts.push(`BT: ${PP.formatMoney(util.activeBtBalance)}`);
+
         return `
-          <div class="p-3 rounded-xl bg-sky-50/70 border border-sky-200 space-y-1.5">
+          <div class="p-3 rounded-xl border space-y-1.5 ${boxTint}">
             <div class="flex items-center justify-between gap-2 text-xs">
-              <span class="font-bold text-sky-950">Credit Limit Utilization</span>
-              <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold font-mono-num ${util.badgeClass}">
-                ${util.utilizationPct}% (${PP.formatMoney(util.usedBalance)} / ${PP.formatMoney(util.creditLimit)})
+              <span class="font-bold ${headingTint}">Credit Utilization</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold font-mono-num border ${util.badgeClass}">
+                ${util.creditLimit > 0 ? `${util.utilizationLabel} (${PP.formatMoney(util.usedBalance)} / ${PP.formatMoney(util.creditLimit)})` : `${PP.formatMoney(util.usedBalance)} used`}
               </span>
             </div>
-            <div class="w-full h-2 bg-white rounded-full overflow-hidden border border-sky-200/80">
-              <div class="h-full ${util.barColor} rounded-full transition-all duration-300" style="width: ${util.barWidthPct}%"></div>
-            </div>
-            ${!compact ? `
-              <div class="flex items-center justify-between text-[11px] text-slate-600 font-mono-num">
-                <span>Active BT Balance: <strong class="text-slate-900">${PP.formatMoney(util.usedBalance)}</strong></span>
-                <span>Available Credit: <strong class="text-emerald-700">${PP.formatMoney(util.availableCredit)}</strong></span>
+            ${util.creditLimit > 0 ? `
+              <div class="w-full h-2 bg-white rounded-full overflow-hidden border border-slate-200/70">
+                <div class="h-full ${util.barColor} rounded-full transition-all duration-300" style="width: ${util.barWidthPct}%"></div>
               </div>
             ` : ''}
+            ${!compact ? `
+              <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-600 font-mono-num">
+                <span>${breakdownParts.join(' • ') || `Used: ${PP.formatMoney(util.usedBalance)}`}</span>
+                ${util.creditLimit > 0 ? `<span>Available Credit: <strong class="text-emerald-700">${PP.formatMoney(util.availableCredit)}</strong></span>` : ''}
+              </div>
+            ` : (breakdownParts.length > 0 ? `
+              <div class="flex items-center justify-between text-[10px] text-slate-600 font-mono-num">
+                <span>${breakdownParts.join(' • ')}</span>
+                ${util.creditLimit > 0 ? `<span>Avail ${PP.formatMoney(util.availableCredit)}</span>` : ''}
+              </div>
+            ` : '')}
+          </div>
+        `;
+      }
+
+      function buildDueDateRowHtml(card) {
+        const due = getCardDueDateInfo(card);
+        if (!due) return '';
+
+        return `
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+            <div class="min-w-0">
+              <span class="font-semibold text-slate-600">Due ${due.dateLabel}</span>
+              ${due.statementBalance > 0 ? `<span class="font-mono-num font-bold text-slate-900 ml-1">${PP.formatMoneyExact(due.statementBalance)}</span>` : ''}
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${due.badgeClass}">${due.countdownText}</span>
+              <button type="button" data-quick-paid="${PP.escapeHtml(card.id)}" class="px-2 py-0.5 rounded-lg text-[10px] font-bold border transition ${
+                due.isPaid
+                  ? 'bg-white text-slate-500 border-slate-200 hover:bg-slate-100'
+                  : 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+              }" title="${due.isPaid ? 'Unmark as paid' : 'Mark statement paid'}">
+                ${due.isPaid ? 'Undo' : 'Paid?'}
+              </button>
+            </div>
           </div>
         `;
       }
@@ -440,7 +1371,7 @@
       }
 
       // -----------------------------------------------------------------------
-      // 5. PORTFOLIO VIEW (ALL CARDS)
+      // 5. PORTFOLIO VIEW (ALL CARDS + ISSUER FILTER BAR + ASK AI)
       // -----------------------------------------------------------------------
       function renderPortfolioView() {
         const container = document.getElementById('wallet-main-view');
@@ -458,108 +1389,212 @@
           return;
         }
 
-        const cardsGridHtml = PP.state.cards.map(card => {
-          const bd = PP.getCardBenefitBreakdown(card, PP.state.activeMonth);
-          const val = PP.getCardPointsValuation(card, PP.state.activeMonth);
-          const btInfo = PP.getCardBalanceTransferInfo(card);
-          const fee = Number(card.annualFee) || 0;
-          const feePct = fee > 0 ? Math.min(100, Math.round((bd.realizedTotalYtd / fee) * 100)) : 100;
+        // Compute counts for issuer filter pills
+        const counts = { ALL: PP.state.cards.length, AMEX: 0, Chase: 0, Citi: 0, Others: 0 };
+        PP.state.cards.forEach(card => {
+          const cat = getCardCategory(card);
+          counts[cat] = (counts[cat] || 0) + 1;
+        });
 
-          let btMiniHtml = '';
-          if (btInfo && btInfo.active && btInfo.balance > 0) {
-            btMiniHtml = `
-              <div class="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs flex items-center justify-between gap-2">
-                <div>
-                  <span class="font-bold text-emerald-950">Active BT: ${btInfo.promoApr}% APR</span>
-                  <span class="block text-[11px] text-emerald-800">${btInfo.promoEndLabel ? `Ends ${btInfo.promoEndLabel}` : `${btInfo.months} mo promo`} &bull; Net saved ${PP.formatMoney(btInfo.netSavings)}</span>
-                </div>
-                <span class="font-mono-num font-bold text-emerald-900 shrink-0">${PP.formatMoney(btInfo.monthlyPayoffTarget)}/mo</span>
-              </div>
-            `;
-          } else if (btInfo && !btInfo.active && (btInfo.months > 0 || btInfo.expiresAt)) {
-            btMiniHtml = `
-              <div class="px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200 text-[11px] font-semibold text-indigo-900 flex items-center justify-between">
-                <span>BT Offer Available: ${btInfo.promoApr}% for ${btInfo.months} mo (${btInfo.feePct}% fee)</span>
-                ${btInfo.offerExpiryMeta ? `<span>${btInfo.offerExpiryMeta.label}</span>` : ''}
-              </div>
-            `;
+        const visibleCards = activeIssuerFilter === 'ALL'
+          ? PP.state.cards
+          : PP.state.cards.filter(c => getCardCategory(c) === activeIssuerFilter);
+
+        const filterPillStyle = (opt) => {
+          if (activeIssuerFilter !== opt) {
+            return 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100';
           }
+          if (opt === 'AMEX') return 'bg-sky-700 text-white border-sky-700 shadow-xs';
+          if (opt === 'Chase') return 'bg-indigo-700 text-white border-indigo-700 shadow-xs';
+          if (opt === 'Citi') return 'bg-blue-700 text-white border-blue-700 shadow-xs';
+          return 'bg-slate-900 text-white border-slate-900 shadow-xs';
+        };
 
-          return `
-            <article class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col justify-between hover:border-slate-300 transition">
-              <div>
-                <!-- Visual Card Top -->
-                <div class="bg-gradient-to-br ${PP.escapeHtml(card.color || 'from-slate-800 to-slate-950')} p-5 text-white relative">
-                  <div class="flex items-start justify-between gap-2">
-                    <div>
-                      <div class="text-[11px] font-bold uppercase tracking-widest text-white/75">${PP.escapeHtml(card.issuer)}</div>
-                      <h3 class="text-lg font-extrabold tracking-tight mt-0.5">${PP.escapeHtml(card.name)}</h3>
-                    </div>
-                    <button type="button" data-edit-card="${PP.escapeHtml(card.id)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 text-white backdrop-blur-xs transition shrink-0">
-                      Edit
-                    </button>
-                  </div>
-                  <div class="mt-5 flex items-end justify-between gap-2 text-xs">
-                    <div>
-                      <span class="text-white/70 block text-[10px] uppercase tracking-wider">Points Balance (${PP.formatYmShort(PP.state.activeMonth)})</span>
-                      <span class="font-mono-num font-extrabold text-base">${PP.formatNumber(val.pts)} ${PP.escapeHtml(val.prog.unit)}</span>
-                      <span class="text-emerald-300 font-mono-num font-semibold ml-1">(~${PP.formatMoney(val.bestUsd)})</span>
-                    </div>
-                    <div class="text-right">
-                      <span class="text-white/70 block text-[10px] uppercase tracking-wider">Annual Fee</span>
-                      <span class="font-mono-num font-extrabold text-base">${PP.formatMoney(fee)}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Card Metrics Body -->
-                <div class="p-5 space-y-3.5">
-                  ${buildUtilizationHtml(card, true)}
-                  ${buildRenewalCountdownHtml(card)}
-                  ${btMiniHtml}
-
-                  <!-- YTD Perks vs Annual Fee Progress -->
-                  <div class="space-y-1.5">
-                    <div class="flex items-center justify-between text-xs">
-                      <span class="font-semibold text-slate-600">YTD Perks vs. Annual Fee</span>
-                      <span class="font-mono-num font-bold ${bd.realizedTotalYtd >= fee ? 'text-emerald-700' : 'text-slate-900'}">
-                        ${PP.formatMoney(bd.realizedTotalYtd)} / ${PP.formatMoney(fee)}
-                      </span>
-                    </div>
-                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                      <div class="h-full ${bd.realizedTotalYtd >= fee ? 'bg-emerald-500' : 'bg-indigo-600'} rounded-full transition-all" style="width: ${feePct}%"></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Footer Action -->
-              <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
-                <span class="text-xs font-semibold ${bd.availablePendingTotal > 0 ? 'text-amber-700' : 'text-slate-500'}">
-                  ${bd.availablePendingTotal > 0 ? `${PP.formatMoney(bd.availablePendingTotal)} open to claim` : 'All current perks claimed'}
-                </span>
-                <button type="button" data-open-card="${PP.escapeHtml(card.id)}" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-indigo-600 transition">
-                  Manage Perks &rarr;
+        const filterBarHtml = `
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              ${FILTER_OPTIONS.map(opt => `
+                <button type="button" data-issuer-filter="${opt}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap transition ${filterPillStyle(opt)}">
+                  <span>${opt === 'ALL' ? 'All Cards' : opt}</span>
+                  <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono-num ${activeIssuerFilter === opt ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${counts[opt] || 0}</span>
                 </button>
-              </div>
-            </article>
-          `;
-        }).join('');
+              `).join('')}
+            </div>
+            <span class="text-[11px] text-slate-400">Tap any card's category badge to move it between AMEX / Chase / Citi / Others</span>
+          </div>
+        `;
+
+        const cardsGridHtml = visibleCards.length === 0
+          ? `
+            <div class="col-span-full bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2">
+              <div class="text-sm font-bold text-slate-800">No cards in "${PP.escapeHtml(activeIssuerFilter)}" yet</div>
+              <p class="text-xs text-slate-500">Switch back to <strong>All Cards</strong> and click a card's category badge (or open <em>Rates &amp; Billing</em>) to assign it to ${PP.escapeHtml(activeIssuerFilter)}.</p>
+              <button type="button" id="btn-reset-issuer-filter" class="mt-1 px-4 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-indigo-600">Show All Cards</button>
+            </div>
+          `
+          : visibleCards.map(card => {
+              const bd = PP.getCardBenefitBreakdown(card, PP.state.activeMonth);
+              const val = PP.getCardPointsValuation(card, PP.state.activeMonth);
+              const btInfo = PP.getCardBalanceTransferInfo(card);
+              const fee = Number(card.annualFee) || 0;
+              const feePct = fee > 0 ? Math.min(100, Math.round((bd.realizedTotalYtd / fee) * 100)) : 100;
+              const cat = getCardCategory(card);
+              const isManualCat = CUSTOM_CATS.includes(String(card.filterCategory || '').trim());
+              const rates = Array.isArray(card.earningRates) ? card.earningRates : [];
+              const prots = Array.isArray(card.protections) ? card.protections : [];
+
+              let btMiniHtml = '';
+              if (btInfo && btInfo.active && btInfo.balance > 0) {
+                btMiniHtml = `
+                  <div class="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs flex items-center justify-between gap-2">
+                    <div>
+                      <span class="font-bold text-emerald-950">Active BT: ${btInfo.promoApr}% APR</span>
+                      <span class="block text-[11px] text-emerald-800">${btInfo.promoEndLabel ? `Ends ${btInfo.promoEndLabel}` : `${btInfo.months} mo promo`} &bull; Net saved ${PP.formatMoney(btInfo.netSavings)}</span>
+                    </div>
+                    <span class="font-mono-num font-bold text-emerald-900 shrink-0">${PP.formatMoney(btInfo.monthlyPayoffTarget)}/mo</span>
+                  </div>
+                `;
+              } else if (btInfo && !btInfo.active && (btInfo.months > 0 || btInfo.expiresAt)) {
+                btMiniHtml = `
+                  <div class="px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200 text-[11px] font-semibold text-indigo-900 flex items-center justify-between">
+                    <span>BT Offer Available: ${btInfo.promoApr}% for ${btInfo.months} mo (${btInfo.feePct}% fee)</span>
+                    ${btInfo.offerExpiryMeta ? `<span>${btInfo.offerExpiryMeta.label}</span>` : ''}
+                  </div>
+                `;
+              }
+
+              // Compact cash back rates & protections preview strip
+              const rateChips = rates.slice(0, 2).map(r =>
+                `<span class="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-900 truncate max-w-[140px]">${PP.escapeHtml(r.rate)} ${PP.escapeHtml(r.category)}</span>`
+              ).join('');
+              const extraRateCount = rates.length > 2 ? `<span class="text-[10px] font-bold text-slate-500">+${rates.length - 2} more</span>` : '';
+              const extrasSummaryHtml = `
+                <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <button type="button" data-open-extras="${PP.escapeHtml(card.id)}" data-extras-start="rates" class="inline-flex flex-wrap items-center gap-1 text-left hover:opacity-80 transition">
+                    ${rates.length > 0
+                      ? `${rateChips}${extraRateCount}`
+                      : `<span class="px-2 py-0.5 rounded-md bg-slate-50 border border-dashed border-slate-300 text-[10px] font-semibold text-slate-500 hover:border-indigo-300">+ Add Cash Back Rates</span>`}
+                  </button>
+                  <button type="button" data-open-extras="${PP.escapeHtml(card.id)}" data-extras-start="protections" class="px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
+                    prots.length > 0
+                      ? 'bg-indigo-50 border-indigo-200 text-indigo-800 hover:bg-indigo-100'
+                      : 'bg-slate-50 border-dashed border-slate-300 text-slate-500 hover:border-indigo-300'
+                  }">
+                    ${prots.length > 0 ? `${prots.length} Protection${prots.length === 1 ? '' : 's'}` : '+ Protections'}
+                  </button>
+                </div>
+              `;
+
+              return `
+                <article class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col justify-between hover:border-slate-300 transition">
+                  <div>
+                    <!-- Visual Card Top -->
+                    <div class="bg-gradient-to-br ${PP.escapeHtml(card.color || 'from-slate-800 to-slate-950')} p-5 text-white relative">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[11px] font-bold uppercase tracking-widest text-white/75">${PP.escapeHtml(card.issuer)}</span>
+                            <button type="button" data-open-extras="${PP.escapeHtml(card.id)}" data-extras-start="billing" title="Click to change category (${isManualCat ? 'Manual' : 'Auto-detected'})" class="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-white/20 hover:bg-white/30 text-white backdrop-blur-xs transition">
+                              ${PP.escapeHtml(cat)} &#9662;
+                            </button>
+                          </div>
+                          <h3 class="text-lg font-extrabold tracking-tight mt-0.5">${PP.escapeHtml(card.name)}</h3>
+                        </div>
+                        <button type="button" data-edit-card="${PP.escapeHtml(card.id)}" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white/15 hover:bg-white/25 text-white backdrop-blur-xs transition shrink-0">
+                          Edit
+                        </button>
+                      </div>
+                      <div class="mt-5 flex items-end justify-between gap-2 text-xs">
+                        <div>
+                          <span class="text-white/70 block text-[10px] uppercase tracking-wider">Points Balance (${PP.formatYmShort(PP.state.activeMonth)})</span>
+                          <span class="font-mono-num font-extrabold text-base">${PP.formatNumber(val.pts)} ${PP.escapeHtml(val.prog.unit)}</span>
+                          <span class="text-emerald-300 font-mono-num font-semibold ml-1">(~${PP.formatMoney(val.bestUsd)})</span>
+                        </div>
+                        <div class="text-right">
+                          <span class="text-white/70 block text-[10px] uppercase tracking-wider">Annual Fee</span>
+                          <span class="font-mono-num font-extrabold text-base">${PP.formatMoney(fee)}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Card Metrics Body -->
+                    <div class="p-5 space-y-3">
+                      ${buildUtilizationHtml(card, true)}
+                      ${buildDueDateRowHtml(card)}
+                      ${buildRenewalCountdownHtml(card)}
+                      ${btMiniHtml}
+
+                      <!-- YTD Perks vs Annual Fee Progress -->
+                      <div class="space-y-1.5">
+                        <div class="flex items-center justify-between text-xs">
+                          <span class="font-semibold text-slate-600">YTD Perks vs. Annual Fee</span>
+                          <span class="font-mono-num font-bold ${bd.realizedTotalYtd >= fee ? 'text-emerald-700' : 'text-slate-900'}">
+                            ${PP.formatMoney(bd.realizedTotalYtd)} / ${PP.formatMoney(fee)}
+                          </span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                          <div class="h-full ${bd.realizedTotalYtd >= fee ? 'bg-emerald-500' : 'bg-indigo-600'} rounded-full transition-all" style="width: ${feePct}%"></div>
+                        </div>
+                      </div>
+
+                      ${extrasSummaryHtml}
+                    </div>
+                  </div>
+
+                  <!-- Footer Action -->
+                  <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold ${bd.availablePendingTotal > 0 ? 'text-amber-700' : 'text-slate-500'} truncate">
+                      ${bd.availablePendingTotal > 0 ? `${PP.formatMoney(bd.availablePendingTotal)} open to claim` : 'All current perks claimed'}
+                    </span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button type="button" data-open-extras="${PP.escapeHtml(card.id)}" data-extras-start="billing" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 transition">
+                        Billing / Rates
+                      </button>
+                      <button type="button" data-open-card="${PP.escapeHtml(card.id)}" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-indigo-600 transition">
+                        Manage Perks &rarr;
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              `;
+            }).join('');
 
         container.innerHTML = `
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
             <div>
               <h1 class="text-lg sm:text-xl font-extrabold text-slate-900">Your Credit Card Wallet</h1>
-              <p class="text-xs text-slate-500">Select any card to check off statement credits, parse merchant offers, or manage balance transfers</p>
+              <p class="text-xs text-slate-500">Select any card to check off statement credits, parse merchant offers, track due dates &amp; manage cash back/protections</p>
             </div>
-            <a href="insights.html" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition">
-              <span>View Points Pooling &amp; Velocity Charts &rarr;</span>
-            </a>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="btn-portfolio-ask-ai" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-600 to-slate-900 text-white hover:opacity-95 shadow-xs transition">
+                <span>&#10024; Ask AI Card Advisor</span>
+              </button>
+              <a href="insights.html" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition">
+                <span>Points Pooling &amp; Velocity &rarr;</span>
+              </a>
+            </div>
           </div>
+          ${filterBarHtml}
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             ${cardsGridHtml}
           </div>
         `;
+
+        container.querySelectorAll('[data-issuer-filter]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeIssuerFilter = btn.dataset.issuerFilter;
+            try { localStorage.setItem(ISSUER_FILTER_KEY, activeIssuerFilter); } catch (_) {}
+            renderPortfolioView();
+          });
+        });
+
+        document.getElementById('btn-reset-issuer-filter')?.addEventListener('click', () => {
+          activeIssuerFilter = 'ALL';
+          try { localStorage.setItem(ISSUER_FILTER_KEY, 'ALL'); } catch (_) {}
+          renderPortfolioView();
+        });
+
+        document.getElementById('btn-portfolio-ask-ai')?.addEventListener('click', () => openAiAdvisorModal());
 
         container.querySelectorAll('[data-open-card]').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -568,10 +1603,25 @@
             renderWalletPage();
           });
         });
+
         container.querySelectorAll('[data-edit-card]').forEach(btn => {
           btn.addEventListener('click', () => {
             const card = PP.state.cards.find(c => c.id === btn.dataset.editCard);
             if (card) PP.openEditCardModal(card);
+          });
+        });
+
+        container.querySelectorAll('[data-open-extras]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const card = PP.state.cards.find(c => c.id === btn.dataset.openExtras);
+            if (card) openCardExtrasModal(card, btn.dataset.extrasStart || 'billing');
+          });
+        });
+
+        container.querySelectorAll('[data-quick-paid]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const card = PP.state.cards.find(c => c.id === btn.dataset.quickPaid);
+            if (card) toggleCardPaid(card);
           });
         });
       }
@@ -586,7 +1636,9 @@
         const bd = PP.getCardBenefitBreakdown(card, PP.state.activeMonth);
         const val = PP.getCardPointsValuation(card, PP.state.activeMonth);
         const btInfo = PP.getCardBalanceTransferInfo(card);
-        const util = PP.getCardUtilizationInfo(card);
+        const util = getEnhancedCardUtil(card);
+        const due = getCardDueDateInfo(card);
+        const cat = getCardCategory(card);
         const fee = Number(card.annualFee) || 0;
 
         // Filter Benefits
@@ -667,55 +1719,97 @@
               `;
             }).join('');
 
-        // Balance Transfer & Utilization Panel
-        let btPanelHtml = '';
-        if (btInfo || util.creditLimit > 0) {
-          btPanelHtml = `
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-2xs">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 class="text-base font-extrabold text-slate-900">Credit Limit &amp; Balance Transfer Tracker</h3>
-                  <p class="text-xs text-slate-500">Active promo APR countdown, utilization bar &amp; net interest saved</p>
+        // Cash Back Rates & Protections Lists
+        const rates = Array.isArray(card.earningRates) ? card.earningRates : [];
+        const ratesListHtml = rates.length === 0
+          ? `<div class="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">No cash back or earning rates saved yet. Click <strong>+ Manage Rates</strong> to enter manually or auto-fetch with Gemini AI.</div>`
+          : rates.map(r => `
+              <div class="p-3.5 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm font-bold text-slate-900">${PP.escapeHtml(r.category)}</span>
+                    <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold font-mono-num bg-emerald-100 text-emerald-900">${PP.escapeHtml(r.rate)}</span>
+                  </div>
+                  ${r.notes ? `<p class="text-xs text-slate-500 mt-1">${PP.escapeHtml(r.notes)}</p>` : ''}
                 </div>
+                <button type="button" data-single-del-rate="${PP.escapeHtml(r.id)}" class="px-2 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 shrink-0">&#10005;</button>
+              </div>
+            `).join('');
+
+        const prots = Array.isArray(card.protections) ? card.protections : [];
+        const protsListHtml = prots.length === 0
+          ? `<div class="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">No protections added yet (e.g., Rental Car Insurance, Extended Warranty, Return Protection). Click <strong>+ Manage Protections</strong> to add or auto-fetch with AI.</div>`
+          : prots.map(p => `
+              <div class="p-3.5 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm font-bold text-slate-900">${PP.escapeHtml(p.type)}</span>
+                    ${p.coverageLevel ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-900">${PP.escapeHtml(p.coverageLevel)}</span>` : ''}
+                    ${p.maxAmount ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono-num bg-slate-100 text-slate-800">${PP.escapeHtml(p.maxAmount)}</span>` : ''}
+                  </div>
+                  ${p.notes ? `<p class="text-xs text-slate-500 mt-1">${PP.escapeHtml(p.notes)}</p>` : ''}
+                </div>
+                <button type="button" data-single-del-prot="${PP.escapeHtml(p.id)}" class="px-2 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 shrink-0">&#10005;</button>
+              </div>
+            `).join('');
+
+        // Balance Transfer, Statement Balance, Due Date & Utilization Panel
+        const btPanelHtml = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-2xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-extrabold text-slate-900">Credit Limit, Statement Balance, Due Date &amp; BT Tracker</h3>
+                <p class="text-xs text-slate-500">Live utilization calculation, approaching due date alert &amp; promo APR countdown</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" id="btn-single-edit-billing" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-indigo-600">
+                  Edit Statement / Due Date
+                </button>
                 <button type="button" id="btn-edit-card-bt" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100">
                   Edit Limit / BT Terms
                 </button>
               </div>
-
-              ${buildUtilizationHtml(card, false)}
-
-              ${btInfo && btInfo.active && btInfo.balance > 0 ? `
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <div class="text-[10px] font-bold uppercase text-slate-400">Promo APR / Term</div>
-                    <div class="text-sm font-extrabold font-mono-num text-slate-900 mt-0.5">${btInfo.promoApr}% for ${btInfo.months} mo</div>
-                    <div class="text-[11px] text-slate-500">${btInfo.promoEndLabel ? `Ends ${btInfo.promoEndLabel}` : 'No start date'}</div>
-                  </div>
-                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <div class="text-[10px] font-bold uppercase text-slate-400">Transfer Fee (${btInfo.feePct}%)</div>
-                    <div class="text-sm font-extrabold font-mono-num text-rose-700 mt-0.5">${PP.formatMoneyExact(btInfo.feeDollars)}</div>
-                    <div class="text-[11px] text-slate-500">One-time fee cost</div>
-                  </div>
-                  <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                    <div class="text-[10px] font-bold uppercase text-emerald-800">Net Interest Saved</div>
-                    <div class="text-sm font-extrabold font-mono-num text-emerald-700 mt-0.5">${PP.formatMoney(btInfo.netSavings)}</div>
-                    <div class="text-[11px] text-emerald-800">vs. ${btInfo.stdApr}% std APR</div>
-                  </div>
-                  <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200">
-                    <div class="text-[10px] font-bold uppercase text-indigo-800">Payoff Target</div>
-                    <div class="text-sm font-extrabold font-mono-num text-indigo-900 mt-0.5">${PP.formatMoney(btInfo.monthlyPayoffTarget)}/mo</div>
-                    <div class="text-[11px] text-indigo-800">To clear before promo ends</div>
-                  </div>
-                </div>
-              ` : (btInfo && (btInfo.months > 0 || btInfo.expiresAt) ? `
-                <div class="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
-                  <span><strong>Promotional Offer Ready:</strong> ${btInfo.promoApr}% APR for ${btInfo.months} months (${btInfo.feePct}% fee, ${btInfo.stdApr}% standard APR after).</span>
-                  ${btInfo.offerExpiryMeta ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${btInfo.offerExpiryMeta.badgeClass}">${btInfo.offerExpiryMeta.label}</span>` : ''}
-                </div>
-              ` : '')}
             </div>
-          `;
-        }
+
+            ${(util.creditLimit > 0 || util.usedBalance > 0 || util.rawStmtBalance > 0) ? buildUtilizationHtml(card, false) : `
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-500">
+                No credit limit or statement balance entered yet. Click <strong>Edit Statement / Due Date</strong> to start tracking utilization and payment alerts.
+              </div>
+            `}
+
+            ${due ? buildDueDateRowHtml(card) : ''}
+
+            ${btInfo && btInfo.active && btInfo.balance > 0 ? `
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div class="text-[10px] font-bold uppercase text-slate-400">Promo APR / Term</div>
+                  <div class="text-sm font-extrabold font-mono-num text-slate-900 mt-0.5">${btInfo.promoApr}% for ${btInfo.months} mo</div>
+                  <div class="text-[11px] text-slate-500">${btInfo.promoEndLabel ? `Ends ${btInfo.promoEndLabel}` : 'No start date'}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div class="text-[10px] font-bold uppercase text-slate-400">Transfer Fee (${btInfo.feePct}%)</div>
+                  <div class="text-sm font-extrabold font-mono-num text-rose-700 mt-0.5">${PP.formatMoneyExact(btInfo.feeDollars)}</div>
+                  <div class="text-[11px] text-slate-500">One-time fee cost</div>
+                </div>
+                <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                  <div class="text-[10px] font-bold uppercase text-emerald-800">Net Interest Saved</div>
+                  <div class="text-sm font-extrabold font-mono-num text-emerald-700 mt-0.5">${PP.formatMoney(btInfo.netSavings)}</div>
+                  <div class="text-[11px] text-emerald-800">vs. ${btInfo.stdApr}% std APR</div>
+                </div>
+                <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200">
+                  <div class="text-[10px] font-bold uppercase text-indigo-800">Payoff Target</div>
+                  <div class="text-sm font-extrabold font-mono-num text-indigo-900 mt-0.5">${PP.formatMoney(btInfo.monthlyPayoffTarget)}/mo</div>
+                  <div class="text-[11px] text-indigo-800">To clear before promo ends</div>
+                </div>
+              </div>
+            ` : (btInfo && (btInfo.months > 0 || btInfo.expiresAt) ? `
+              <div class="p-3 rounded-xl bg-indigo-50/60 border border-indigo-200 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
+                <span><strong>Promotional Offer Ready:</strong> ${btInfo.promoApr}% APR for ${btInfo.months} months (${btInfo.feePct}% fee, ${btInfo.stdApr}% standard APR after).</span>
+                ${btInfo.offerExpiryMeta ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${btInfo.offerExpiryMeta.badgeClass}">${btInfo.offerExpiryMeta.label}</span>` : ''}
+              </div>
+            ` : '')}
+          </div>
+        `;
 
         container.innerHTML = `
           <div class="space-y-6">
@@ -727,12 +1821,22 @@
                     <button type="button" id="btn-back-portfolio" class="inline-flex items-center gap-1 text-xs font-semibold text-white/80 hover:text-white mb-2">
                       &larr; Back to All Cards
                     </button>
-                    <div class="text-xs font-bold uppercase tracking-widest text-white/75">${PP.escapeHtml(card.issuer)}</div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-xs font-bold uppercase tracking-widest text-white/75">${PP.escapeHtml(card.issuer)}</span>
+                      <button type="button" id="btn-hero-cat-pill" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-white/20 hover:bg-white/30 text-white transition">
+                        ${PP.escapeHtml(cat)} &#9662;
+                      </button>
+                    </div>
                     <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">${PP.escapeHtml(card.name)}</h1>
                   </div>
-                  <button type="button" id="btn-hero-edit-card" class="px-4 py-2 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/25 text-white backdrop-blur-xs transition">
-                    Edit Card, Limit &amp; BT
-                  </button>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="btn-single-ask-ai" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-500/90 hover:bg-indigo-500 text-white transition">
+                      &#10024; Ask AI Advisor
+                    </button>
+                    <button type="button" id="btn-hero-edit-card" class="px-4 py-2 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/25 text-white backdrop-blur-xs transition">
+                      Edit Card, Limit &amp; BT
+                    </button>
+                  </div>
                 </div>
 
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-white/15">
@@ -846,6 +1950,35 @@
                 </div>
               </div>
             </div>
+
+            <!-- Two-Column AI Knowledge Base: Cash Back Rates + Protections / Insurance -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-2xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 class="text-base font-extrabold text-slate-900">Cash Back &amp; Earning Rates</h2>
+                    <p class="text-xs text-slate-500">Entered rates feed directly into the AI Card Advisor</p>
+                  </div>
+                  <button type="button" id="btn-single-manage-rates" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">
+                    + Manage Rates
+                  </button>
+                </div>
+                <div class="space-y-2">${ratesListHtml}</div>
+              </div>
+
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-2xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 class="text-base font-extrabold text-slate-900">Protections &amp; Insurance Benefits</h2>
+                    <p class="text-xs text-slate-500">Rental car insurance, extended warranty, return &amp; purchase protection</p>
+                  </div>
+                  <button type="button" id="btn-single-manage-prots" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700">
+                    + Manage Protections
+                  </button>
+                </div>
+                <div class="space-y-2">${protsListHtml}</div>
+              </div>
+            </div>
           </div>
         `;
 
@@ -855,8 +1988,37 @@
           PP.saveState(false);
           renderWalletPage();
         });
+        document.getElementById('btn-hero-cat-pill')?.addEventListener('click', () => openCardExtrasModal(card, 'billing'));
+        document.getElementById('btn-single-ask-ai')?.addEventListener('click', () => openAiAdvisorModal());
         document.getElementById('btn-hero-edit-card')?.addEventListener('click', () => PP.openEditCardModal(card));
         document.getElementById('btn-edit-card-bt')?.addEventListener('click', () => PP.openEditCardModal(card));
+        document.getElementById('btn-single-edit-billing')?.addEventListener('click', () => openCardExtrasModal(card, 'billing'));
+        document.getElementById('btn-single-manage-rates')?.addEventListener('click', () => openCardExtrasModal(card, 'rates'));
+        document.getElementById('btn-single-manage-prots')?.addEventListener('click', () => openCardExtrasModal(card, 'protections'));
+
+        container.querySelectorAll('[data-quick-paid]').forEach(btn => {
+          btn.addEventListener('click', () => toggleCardPaid(card));
+        });
+
+        container.querySelectorAll('[data-single-del-rate]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (!confirm('Remove this cash back / earning rate?')) return;
+            card.earningRates = (card.earningRates || []).filter(r => r.id !== btn.dataset.singleDelRate);
+            PP.saveState(false);
+            renderWalletPage();
+            PP.showToast('Rate removed.', 'info');
+          });
+        });
+
+        container.querySelectorAll('[data-single-del-prot]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (!confirm('Remove this protection benefit?')) return;
+            card.protections = (card.protections || []).filter(p => p.id !== btn.dataset.singleDelProt);
+            PP.saveState(false);
+            renderWalletPage();
+            PP.showToast('Protection removed.', 'info');
+          });
+        });
 
         document.getElementById('btn-save-card-points')?.addEventListener('click', () => {
           const pts = Math.max(0, Math.round(Number(document.getElementById('input-card-month-points').value) || 0));
@@ -997,9 +2159,283 @@
       }
 
       // -----------------------------------------------------------------------
-      // 7. WALLET-SPECIFIC FORM HANDLERS (BENEFIT & OFFER AI PARSER)
+      // 7. CARD EXTRAS MODAL (BILLING, CATEGORY, RATES, PROTECTIONS)
+      // -----------------------------------------------------------------------
+      function getActiveExtrasCard() {
+        const id = document.getElementById('extras-card-id').value;
+        return PP.state.cards.find(c => c.id === id) || null;
+      }
+
+      function switchExtrasTab(tab) {
+        activeExtrasTab = tab;
+        document.querySelectorAll('[data-extras-tab]').forEach(btn => {
+          const isActive = btn.dataset.extrasTab === tab;
+          btn.className = `px-3.5 py-2 rounded-t-xl text-xs font-bold whitespace-nowrap border-b-2 transition ${
+            isActive
+              ? 'border-indigo-600 text-indigo-700 bg-white'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`;
+        });
+        document.querySelectorAll('[data-extras-panel]').forEach(panel => {
+          panel.classList.toggle('hidden', panel.dataset.extrasPanel !== tab);
+        });
+      }
+
+      function refreshExtrasCategoryButtons(selectedVal) {
+        document.querySelectorAll('#extras-cat-buttons [data-pick-cat]').forEach(btn => {
+          const active = btn.dataset.pickCat === selectedVal;
+          btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+            active
+              ? 'bg-slate-900 text-white border-slate-900'
+              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+          }`;
+        });
+      }
+
+      function updateExtrasBillingPreview(card) {
+        const el = document.getElementById('extras-billing-preview');
+        if (!el || !card) return;
+        const tempCard = {
+          ...card,
+          creditLimit: Math.max(0, Number(document.getElementById('extras-credit-limit').value) || 0),
+          statementBalance: Math.max(0, Number(document.getElementById('extras-stmt-balance').value) || 0),
+          statementIncludesBt: document.getElementById('extras-stmt-includes-bt').checked,
+          dueDay: Math.max(0, Math.min(31, Number(document.getElementById('extras-due-day').value) || 0)),
+          dueDate: document.getElementById('extras-due-date').value.trim()
+        };
+        const tempDue = getCardDueDateInfo(tempCard);
+        const cycleKey = tempDue ? tempDue.cycleKey : PP.state.activeMonth;
+        tempCard.lastPaidDueKey = document.getElementById('extras-cycle-paid').checked ? cycleKey : '';
+        const u = getEnhancedCardUtil(tempCard);
+        const finalDue = getCardDueDateInfo(tempCard);
+
+        el.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span><strong>Live Preview Utilization:</strong> <span class="font-mono-num font-bold">${u.utilizationLabel}</span> (${PP.formatMoney(u.usedBalance)} used / ${PP.formatMoney(u.creditLimit)} limit)</span>
+            <span>${finalDue ? `<strong>Next Due:</strong> ${finalDue.dateLabel} — ${finalDue.countdownText}` : 'No due date set yet'}</span>
+          </div>
+        `;
+      }
+
+      function renderExtrasRatesList(card) {
+        const rates = Array.isArray(card.earningRates) ? card.earningRates : [];
+        document.getElementById('extras-rates-count').textContent = String(rates.length);
+        const listEl = document.getElementById('extras-rates-list');
+        if (rates.length === 0) {
+          listEl.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500">No earning rates added yet. Use <strong>Auto-Fetch Rates</strong> or enter manually above.</div>`;
+          return;
+        }
+        listEl.innerHTML = rates.map(r => `
+          <div class="p-3 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs sm:text-sm font-bold text-slate-900">${PP.escapeHtml(r.category)}</span>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold font-mono-num bg-emerald-100 text-emerald-900">${PP.escapeHtml(r.rate)}</span>
+              </div>
+              ${r.notes ? `<div class="text-[11px] text-slate-500 mt-0.5">${PP.escapeHtml(r.notes)}</div>` : ''}
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-modal-edit-rate="${PP.escapeHtml(r.id)}" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100">Edit</button>
+              <button type="button" data-modal-del-rate="${PP.escapeHtml(r.id)}" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 hover:bg-rose-50">&#10005;</button>
+            </div>
+          </div>
+        `).join('');
+
+        listEl.querySelectorAll('[data-modal-edit-rate]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const r = (card.earningRates || []).find(x => x.id === btn.dataset.modalEditRate);
+            if (!r) return;
+            document.getElementById('rate-edit-id').value = r.id;
+            document.getElementById('rate-category').value = r.category || '';
+            document.getElementById('rate-value').value = r.rate || '';
+            document.getElementById('rate-notes').value = r.notes || '';
+            document.getElementById('rate-form-heading').textContent = 'Edit Earning Rate';
+            document.getElementById('btn-save-rate').textContent = 'Update Rate';
+            document.getElementById('btn-cancel-rate-edit').classList.remove('hidden');
+          });
+        });
+
+        listEl.querySelectorAll('[data-modal-del-rate]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            card.earningRates = (card.earningRates || []).filter(x => x.id !== btn.dataset.modalDelRate);
+            PP.saveState(false);
+            renderExtrasRatesList(card);
+            renderWalletPage();
+          });
+        });
+      }
+
+      function renderExtrasProtsList(card) {
+        const prots = Array.isArray(card.protections) ? card.protections : [];
+        document.getElementById('extras-prot-count').textContent = String(prots.length);
+        const listEl = document.getElementById('extras-prots-list');
+        if (prots.length === 0) {
+          listEl.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500">No protection/insurance benefits added yet. Use <strong>Auto-Fetch Protections</strong> or add manually above.</div>`;
+          return;
+        }
+        listEl.innerHTML = prots.map(p => `
+          <div class="p-3 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs sm:text-sm font-bold text-slate-900">${PP.escapeHtml(p.type)}</span>
+                ${p.coverageLevel ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-900">${PP.escapeHtml(p.coverageLevel)}</span>` : ''}
+                ${p.maxAmount ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono-num bg-slate-100 text-slate-800">${PP.escapeHtml(p.maxAmount)}</span>` : ''}
+              </div>
+              ${p.notes ? `<div class="text-[11px] text-slate-500 mt-0.5">${PP.escapeHtml(p.notes)}</div>` : ''}
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-modal-edit-prot="${PP.escapeHtml(p.id)}" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100">Edit</button>
+              <button type="button" data-modal-del-prot="${PP.escapeHtml(p.id)}" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-rose-600 hover:bg-rose-50">&#10005;</button>
+            </div>
+          </div>
+        `).join('');
+
+        listEl.querySelectorAll('[data-modal-edit-prot]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const p = (card.protections || []).find(x => x.id === btn.dataset.modalEditProt);
+            if (!p) return;
+            document.getElementById('prot-edit-id').value = p.id;
+            document.getElementById('prot-type').value = p.type || '';
+            document.getElementById('prot-level').value = p.coverageLevel || '';
+            document.getElementById('prot-max').value = p.maxAmount || '';
+            document.getElementById('prot-notes').value = p.notes || '';
+            document.getElementById('prot-form-heading').textContent = 'Edit Protection Benefit';
+            document.getElementById('btn-save-prot').textContent = 'Update Protection';
+            document.getElementById('btn-cancel-prot-edit').classList.remove('hidden');
+          });
+        });
+
+        listEl.querySelectorAll('[data-modal-del-prot]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            card.protections = (card.protections || []).filter(x => x.id !== btn.dataset.modalDelProt);
+            PP.saveState(false);
+            renderExtrasProtsList(card);
+            renderWalletPage();
+          });
+        });
+      }
+
+      function resetRateForm() {
+        document.getElementById('rate-edit-id').value = '';
+        document.getElementById('rate-category').value = '';
+        document.getElementById('rate-value').value = '';
+        document.getElementById('rate-notes').value = '';
+        document.getElementById('rate-form-heading').textContent = 'Add Cash Back / Earning Rate';
+        document.getElementById('btn-save-rate').textContent = '+ Save Rate';
+        document.getElementById('btn-cancel-rate-edit').classList.add('hidden');
+      }
+
+      function resetProtForm() {
+        document.getElementById('prot-edit-id').value = '';
+        document.getElementById('prot-type').value = '';
+        document.getElementById('prot-level').value = '';
+        document.getElementById('prot-max').value = '';
+        document.getElementById('prot-notes').value = '';
+        document.getElementById('prot-form-heading').textContent = 'Add Protection / Insurance Benefit';
+        document.getElementById('btn-save-prot').textContent = '+ Save Protection';
+        document.getElementById('btn-cancel-prot-edit').classList.add('hidden');
+      }
+
+      function openCardExtrasModal(card, startTab = 'billing') {
+        document.getElementById('extras-card-id').value = card.id;
+        document.getElementById('extras-card-name').textContent = card.name;
+        document.getElementById('extras-card-cat-pill').textContent = getCardCategory(card);
+
+        const autoCat = autoDetectIssuerCategory(card);
+        const manualCat = CUSTOM_CATS.includes(String(card.filterCategory || '').trim()) ? card.filterCategory : '';
+        document.getElementById('extras-autodetect-hint').textContent = `Auto-detected as: ${autoCat}`;
+        document.getElementById('extras-filter-category').value = manualCat;
+        refreshExtrasCategoryButtons(manualCat);
+
+        document.getElementById('extras-credit-limit').value = card.creditLimit > 0 ? card.creditLimit : '';
+        document.getElementById('extras-stmt-balance').value = card.statementBalance > 0 ? card.statementBalance : '';
+        document.getElementById('extras-stmt-includes-bt').checked = card.statementIncludesBt !== false;
+        document.getElementById('extras-due-day').value = card.dueDay >= 1 ? card.dueDay : '';
+        document.getElementById('extras-due-date').value = card.dueDate || '';
+
+        const due = getCardDueDateInfo(card);
+        document.getElementById('extras-cycle-paid').checked = due ? due.isPaid : false;
+
+        document.getElementById('rates-ai-feedback').textContent = '';
+        document.getElementById('prots-ai-feedback').textContent = '';
+
+        resetRateForm();
+        resetProtForm();
+        updateExtrasBillingPreview(card);
+        renderExtrasRatesList(card);
+        renderExtrasProtsList(card);
+        switchExtrasTab(startTab);
+        localOpenModal('modal-card-extras');
+      }
+
+      // -----------------------------------------------------------------------
+      // 8. AI CARD ADVISOR MODAL
+      // -----------------------------------------------------------------------
+      function updateAdvisorContextBadge() {
+        const stats = getExtrasCounts();
+        const el = document.getElementById('advisor-context-stats');
+        if (el) {
+          el.textContent = `Live Context: ${stats.cards} cards • ${stats.rates} earning rates • ${stats.prots} protections • ${stats.openOffers} open offers`;
+        }
+      }
+
+      function renderAdvisorHistory() {
+        const wrap = document.getElementById('advisor-history-wrap');
+        const list = document.getElementById('advisor-history-list');
+        if (!wrap || !list) return;
+        if (advisorHistory.length === 0) {
+          wrap.classList.add('hidden');
+          return;
+        }
+        wrap.classList.remove('hidden');
+        list.innerHTML = advisorHistory.map((item, idx) => `
+          <button type="button" data-hist-idx="${idx}" class="w-full text-left px-3 py-2 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200 text-xs text-slate-700 truncate">
+            <strong>Q:</strong> ${PP.escapeHtml(item.question)}
+          </button>
+        `).join('');
+        list.querySelectorAll('[data-hist-idx]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const item = advisorHistory[Number(btn.dataset.histIdx)];
+            if (!item) return;
+            document.getElementById('advisor-question').value = item.question;
+            lastAdvisorAnswerText = item.answer;
+            document.getElementById('advisor-response-body').innerHTML = renderSafeMarkdown(item.answer);
+            document.getElementById('advisor-response-wrap').classList.remove('hidden');
+          });
+        });
+      }
+
+      function openAiAdvisorModal() {
+        updateAdvisorContextBadge();
+        renderAdvisorHistory();
+        document.getElementById('advisor-status').textContent = '';
+        localOpenModal('modal-ai-advisor');
+      }
+
+      // -----------------------------------------------------------------------
+      // 9. BIND ALL MODALS (EXISTING + NEW)
       // -----------------------------------------------------------------------
       function bindWalletModals() {
+        // Close handlers for new local modals + Escape key
+        document.querySelectorAll('[data-close-modal-local]').forEach(btn => {
+          btn.addEventListener('click', () => localCloseModal(btn.dataset.closeModalLocal));
+        });
+        ['modal-card-extras', 'modal-ai-advisor'].forEach(id => {
+          const el = document.getElementById(id);
+          el?.addEventListener('click', (e) => {
+            if (e.target === el) localCloseModal(id);
+          });
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            ['modal-card-extras', 'modal-ai-advisor'].forEach(id => {
+              const el = document.getElementById(id);
+              if (el && !el.classList.contains('hidden')) localCloseModal(id);
+            });
+          }
+        });
+
+        // EXISTING: Statement Credit form
         document.getElementById('form-benefit')?.addEventListener('submit', (e) => {
           e.preventDefault();
           const card = PP.state.cards.find(c => c.id === document.getElementById('ben-card-id').value);
@@ -1029,6 +2465,7 @@
           PP.showToast('Statement credit saved!');
         });
 
+        // EXISTING: Offer AI Paste-to-Parse
         document.getElementById('btn-parse-offer-ai')?.addEventListener('click', async () => {
           const rawText = document.getElementById('offer-raw-text').value.trim();
           const fbEl = document.getElementById('offer-ai-feedback');
@@ -1087,6 +2524,7 @@ ${rawText}`;
           }
         });
 
+        // EXISTING: Offer form
         document.getElementById('form-offer')?.addEventListener('submit', (e) => {
           e.preventDefault();
           const card = PP.state.cards.find(c => c.id === document.getElementById('off-card-id').value);
@@ -1117,14 +2555,340 @@ ${rawText}`;
           renderWalletPage();
           PP.showToast('Merchant offer saved!');
         });
+
+        // NEW: Card Extras Tabs
+        document.querySelectorAll('[data-extras-tab]').forEach(btn => {
+          btn.addEventListener('click', () => switchExtrasTab(btn.dataset.extrasTab));
+        });
+
+        // NEW: Category picker buttons
+        document.querySelectorAll('#extras-cat-buttons [data-pick-cat]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.getElementById('extras-filter-category').value = btn.dataset.pickCat;
+            refreshExtrasCategoryButtons(btn.dataset.pickCat);
+          });
+        });
+
+        // NEW: Live preview triggers for billing inputs
+        ['extras-credit-limit', 'extras-stmt-balance', 'extras-stmt-includes-bt', 'extras-due-day', 'extras-due-date', 'extras-cycle-paid'].forEach(id => {
+          document.getElementById(id)?.addEventListener('input', () => {
+            const card = getActiveExtrasCard();
+            if (card) updateExtrasBillingPreview(card);
+          });
+          document.getElementById(id)?.addEventListener('change', () => {
+            const card = getActiveExtrasCard();
+            if (card) updateExtrasBillingPreview(card);
+          });
+        });
+
+        // NEW: Save Billing & Category
+        document.getElementById('form-extras-billing')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const card = getActiveExtrasCard();
+          if (!card) return;
+
+          const manualCat = document.getElementById('extras-filter-category').value;
+          card.filterCategory = CUSTOM_CATS.includes(manualCat) ? manualCat : '';
+          card.creditLimit = Math.max(0, Number(document.getElementById('extras-credit-limit').value) || 0);
+          card.statementBalance = Math.max(0, Number(document.getElementById('extras-stmt-balance').value) || 0);
+          card.statementIncludesBt = document.getElementById('extras-stmt-includes-bt').checked;
+
+          const rawDueDay = Number(document.getElementById('extras-due-day').value) || 0;
+          card.dueDay = rawDueDay >= 1 && rawDueDay <= 31 ? Math.floor(rawDueDay) : 0;
+          const rawDueDate = document.getElementById('extras-due-date').value.trim();
+          card.dueDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDueDate) ? rawDueDate : '';
+
+          const tempDue = getCardDueDateInfo(card);
+          const cycleKey = tempDue ? tempDue.cycleKey : PP.state.activeMonth;
+          if (document.getElementById('extras-cycle-paid').checked) {
+            card.lastPaidDueKey = cycleKey;
+          } else if (card.lastPaidDueKey === cycleKey) {
+            card.lastPaidDueKey = '';
+          }
+
+          document.getElementById('extras-card-cat-pill').textContent = getCardCategory(card);
+          PP.saveState(false);
+          updateExtrasBillingPreview(card);
+          renderWalletPage();
+          PP.showToast(`Saved billing & category for ${card.name}!`);
+        });
+
+        // NEW: Cash Back / Earning Rate CRUD
+        document.getElementById('btn-cancel-rate-edit')?.addEventListener('click', resetRateForm);
+        document.getElementById('form-extras-rate')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const card = getActiveExtrasCard();
+          if (!card) return;
+          if (!Array.isArray(card.earningRates)) card.earningRates = [];
+
+          const editId = document.getElementById('rate-edit-id').value;
+          const payload = {
+            category: document.getElementById('rate-category').value.trim(),
+            rate: document.getElementById('rate-value').value.trim(),
+            notes: document.getElementById('rate-notes').value.trim()
+          };
+          if (!payload.category || !payload.rate) return;
+
+          if (editId) {
+            const existing = card.earningRates.find(r => r.id === editId);
+            if (existing) Object.assign(existing, payload);
+            PP.showToast('Updated earning rate!');
+          } else {
+            card.earningRates.push({ id: `rate_${Date.now()}_${Math.floor(Math.random() * 1000)}`, ...payload });
+            PP.showToast('Added earning rate!');
+          }
+          PP.saveState(false);
+          resetRateForm();
+          renderExtrasRatesList(card);
+          renderWalletPage();
+        });
+
+        // NEW: AI Auto-Fetch Rates
+        document.getElementById('btn-ai-fetch-rates')?.addEventListener('click', async () => {
+          const card = getActiveExtrasCard();
+          if (!card) return;
+          const btn = document.getElementById('btn-ai-fetch-rates');
+          const fb = document.getElementById('rates-ai-feedback');
+          btn.disabled = true;
+          btn.textContent = 'Fetching...';
+          fb.textContent = '';
+
+          const prompt = `List the standard U.S. cash back / points earning rates for the credit card "${card.name}" (${card.issuer || ''}).
+Return ONLY a valid JSON array (no markdown fences) where each item has:
+{"category": "Short category name (e.g. Dining, Groceries, Travel, Everything Else)", "rate": "Short rate (e.g. 4x pts or 3% cash back)", "notes": "Any annual/quarterly caps, portal requirements, or exclusions"}
+Keep it concise (3 to 7 main categories). If you are unsure about this exact card, include only well-established rates.`;
+
+          try {
+            const resp = await PP.callGeminiPrompt(prompt);
+            const arr = extractJsonArray(resp);
+            if (!Array.isArray(card.earningRates)) card.earningRates = [];
+            const existingKeys = new Set(card.earningRates.map(r => r.category.toLowerCase()));
+            let added = 0;
+            arr.forEach((item, idx) => {
+              const cat = String(item.category || '').trim();
+              const rate = String(item.rate || '').trim();
+              if (!cat || !rate || existingKeys.has(cat.toLowerCase())) return;
+              card.earningRates.push({
+                id: `rate_${Date.now()}_${idx}`,
+                category: cat,
+                rate,
+                notes: String(item.notes || '').trim()
+              });
+              existingKeys.add(cat.toLowerCase());
+              added++;
+            });
+            PP.saveState(false);
+            renderExtrasRatesList(card);
+            renderWalletPage();
+            fb.className = 'text-[11px] font-bold text-emerald-700';
+            fb.textContent = added > 0
+              ? `Added ${added} earning rate${added === 1 ? '' : 's'} — double-check and edit caps/terms as needed.`
+              : 'All suggested categories are already saved.';
+            PP.showToast(added > 0 ? `Added ${added} earning rates!` : 'No new rates added.');
+          } catch (err) {
+            fb.className = 'text-[11px] font-bold text-rose-700';
+            fb.textContent = err.message === 'NO_API_KEY'
+              ? 'Add your Gemini API key in API & Sync first.'
+              : `Could not auto-fetch rates: ${err.message}`;
+            PP.showToast(err.message === 'NO_API_KEY' ? 'Add Gemini API key first.' : 'AI fetch failed.', 'error');
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Auto-Fetch Rates';
+          }
+        });
+
+        // NEW: Protection / Insurance CRUD
+        document.getElementById('btn-cancel-prot-edit')?.addEventListener('click', resetProtForm);
+        document.getElementById('form-extras-prot')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const card = getActiveExtrasCard();
+          if (!card) return;
+          if (!Array.isArray(card.protections)) card.protections = [];
+
+          const editId = document.getElementById('prot-edit-id').value;
+          const payload = {
+            type: document.getElementById('prot-type').value.trim(),
+            coverageLevel: document.getElementById('prot-level').value.trim(),
+            maxAmount: document.getElementById('prot-max').value.trim(),
+            notes: document.getElementById('prot-notes').value.trim()
+          };
+          if (!payload.type) return;
+
+          if (editId) {
+            const existing = card.protections.find(p => p.id === editId);
+            if (existing) Object.assign(existing, payload);
+            PP.showToast('Updated protection benefit!');
+          } else {
+            card.protections.push({ id: `prot_${Date.now()}_${Math.floor(Math.random() * 1000)}`, ...payload });
+            PP.showToast('Added protection benefit!');
+          }
+          PP.saveState(false);
+          resetProtForm();
+          renderExtrasProtsList(card);
+          renderWalletPage();
+        });
+
+        // NEW: AI Auto-Fetch Protections
+        document.getElementById('btn-ai-fetch-prots')?.addEventListener('click', async () => {
+          const card = getActiveExtrasCard();
+          if (!card) return;
+          const btn = document.getElementById('btn-ai-fetch-prots');
+          const fb = document.getElementById('prots-ai-feedback');
+          btn.disabled = true;
+          btn.textContent = 'Fetching...';
+          fb.textContent = '';
+
+          const prompt = `List the key purchase, travel, rental car, warranty, return, and cell phone protection benefits typically included with the U.S. credit card "${card.name}" (${card.issuer || ''}).
+Return ONLY a valid JSON array (no markdown fences) where each item has:
+{"type": "Benefit name (e.g. Rental Car Insurance, Extended Warranty, Return Protection, Purchase Protection, Cell Phone Protection, Trip Delay Reimbursement, No Foreign Transaction Fee)", "coverageLevel": "Short qualifier (e.g. Primary, Secondary, +1 Year, 90 Days, or empty string)", "maxAmount": "Limit/cap (e.g. $75,000, $10,000/claim, $300/item, or empty string)", "notes": "Important requirements or exclusions"}
+Only include benefits this card actually offers.`;
+
+          try {
+            const resp = await PP.callGeminiPrompt(prompt);
+            const arr = extractJsonArray(resp);
+            if (!Array.isArray(card.protections)) card.protections = [];
+            const existingKeys = new Set(card.protections.map(p => p.type.toLowerCase()));
+            let added = 0;
+            arr.forEach((item, idx) => {
+              const type = String(item.type || '').trim();
+              if (!type || existingKeys.has(type.toLowerCase())) return;
+              card.protections.push({
+                id: `prot_${Date.now()}_${idx}`,
+                type,
+                coverageLevel: String(item.coverageLevel || '').trim(),
+                maxAmount: String(item.maxAmount || '').trim(),
+                notes: String(item.notes || '').trim()
+              });
+              existingKeys.add(type.toLowerCase());
+              added++;
+            });
+            PP.saveState(false);
+            renderExtrasProtsList(card);
+            renderWalletPage();
+            fb.className = 'text-[11px] font-bold text-emerald-700';
+            fb.textContent = added > 0
+              ? `Added ${added} protection${added === 1 ? '' : 's'} — verify against your card's current Guide to Benefits.`
+              : 'All suggested protections are already saved.';
+            PP.showToast(added > 0 ? `Added ${added} protections!` : 'No new protections added.');
+          } catch (err) {
+            fb.className = 'text-[11px] font-bold text-rose-700';
+            fb.textContent = err.message === 'NO_API_KEY'
+              ? 'Add your Gemini API key in API & Sync first.'
+              : `Could not auto-fetch protections: ${err.message}`;
+            PP.showToast(err.message === 'NO_API_KEY' ? 'Add Gemini API key first.' : 'AI fetch failed.', 'error');
+          } finally {
+            btn.disabled = false;
+            btn.textContent = 'Auto-Fetch Protections';
+          }
+        });
+
+        // NEW: AI Card Advisor Quick Chips, Ask, Copy, Clear
+        document.querySelectorAll('[data-quick-prompt]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.getElementById('advisor-question').value = btn.dataset.quickPrompt;
+          });
+        });
+
+        document.getElementById('btn-advisor-clear')?.addEventListener('click', () => {
+          document.getElementById('advisor-question').value = '';
+          document.getElementById('advisor-status').textContent = '';
+          document.getElementById('advisor-response-wrap').classList.add('hidden');
+          lastAdvisorAnswerText = '';
+        });
+
+        document.getElementById('btn-advisor-copy-ctx')?.addEventListener('click', async () => {
+          const incOffers = document.getElementById('advisor-inc-offers').checked;
+          const incBilling = document.getElementById('advisor-inc-billing').checked;
+          const text = buildWalletAdvisorContext(incOffers, incBilling);
+          try {
+            await navigator.clipboard.writeText(text);
+            PP.showToast('Copied full wallet context!');
+          } catch (_) {
+            PP.showToast('Could not access clipboard.', 'error');
+          }
+        });
+
+        document.getElementById('btn-advisor-copy-ans')?.addEventListener('click', async () => {
+          if (!lastAdvisorAnswerText) return;
+          try {
+            await navigator.clipboard.writeText(lastAdvisorAnswerText);
+            PP.showToast('Copied recommendation!');
+          } catch (_) {
+            PP.showToast('Could not access clipboard.', 'error');
+          }
+        });
+
+        document.getElementById('btn-advisor-ask')?.addEventListener('click', async () => {
+          const question = document.getElementById('advisor-question').value.trim();
+          const statusEl = document.getElementById('advisor-status');
+          const btnEl = document.getElementById('btn-advisor-ask');
+          const lblEl = document.getElementById('advisor-ask-label');
+          const wrapEl = document.getElementById('advisor-response-wrap');
+          const bodyEl = document.getElementById('advisor-response-body');
+
+          if (!question) {
+            PP.showToast('Type a question first.', 'error');
+            return;
+          }
+
+          const incOffers = document.getElementById('advisor-inc-offers').checked;
+          const incBilling = document.getElementById('advisor-inc-billing').checked;
+          const walletContext = buildWalletAdvisorContext(incOffers, incBilling);
+
+          const prompt = `You are a practical credit card advisor analyzing the user's ACTUAL personal wallet data below.
+STRICT INSTRUCTIONS:
+1. Base your recommendation primarily on the EXACT rates, protections/insurance, active merchant offers, unclaimed credits, and billing/due date details recorded below.
+2. NEVER invent or claim a specific protection limit or earning rate as confirmed if it is NOT recorded below. If a card is a well-known contender that says "(none entered manually yet)", call that out separately in a "Missing Data Note" and remind the user to verify/enter it.
+3. Structure your answer clearly with:
+   - **#1 Best Card Pick** (concise reason combining cash back/points value, relevant protections like Primary vs Secondary rental insurance, extended warranty, return protection, purchase protection, and any stackable active merchant offer or credit)
+   - **Runner-Up Option**
+   - **Side-by-Side Comparison** (bullet list or compact markdown table of the relevant cards)
+   - **Watch-Outs / Billing Check** (mention if a recommended card has an approaching due date or high utilization, if billing data is included)
+   - **Missing Data Note** (only if relevant cards lack entered rates/protections)
+4. Keep the advice crisp, scannable, and directly actionable.
+
+USER'S WALLET DATA:
+${walletContext}
+
+USER'S QUESTION:
+${question}`;
+
+          btnEl.disabled = true;
+          lblEl.textContent = 'Analyzing...';
+          statusEl.className = 'text-xs font-semibold text-indigo-700';
+          statusEl.textContent = `Checking ${PP.state.cards.length} cards...`;
+
+          try {
+            const resp = await PP.callGeminiPrompt(prompt);
+            lastAdvisorAnswerText = resp;
+            bodyEl.innerHTML = renderSafeMarkdown(resp);
+            wrapEl.classList.remove('hidden');
+            statusEl.className = 'text-xs font-semibold text-emerald-700';
+            statusEl.textContent = 'Done — based on your saved wallet data.';
+
+            advisorHistory.unshift({ question, answer: resp });
+            if (advisorHistory.length > 5) advisorHistory.pop();
+            renderAdvisorHistory();
+          } catch (err) {
+            statusEl.className = 'text-xs font-bold text-rose-700';
+            statusEl.textContent = err.message === 'NO_API_KEY'
+              ? 'Add your Gemini API key in API & Sync first.'
+              : `Error: ${err.message}`;
+            PP.showToast(err.message === 'NO_API_KEY' ? 'Add Gemini API key first.' : 'AI Advisor error.', 'error');
+          } finally {
+            btnEl.disabled = false;
+            lblEl.textContent = 'Ask Gemini AI';
+          }
+        });
       }
 
       // -----------------------------------------------------------------------
-      // 8. MASTER RENDER & INIT
+      // 10. MASTER RENDER & INIT
       // -----------------------------------------------------------------------
       function renderWalletPage() {
         renderCardSwitcher();
         renderKpiBar();
+        renderDueDateAlertBanner();
         renderRenewalAlertBanner();
 
         if (PP.state.selectedView !== 'portfolio') {
