@@ -152,11 +152,24 @@
         { rank: 'WORST', label: 'Amazon Shop with Points / Airline Transfers', cpp: 0.2, tip: 'Avoid: Amazon checkout values Hilton points at just 0.2¢ each.' }
       ]
     },
+    avios: {
+      id: 'avios',
+      name: 'British Airways Avios',
+      short: 'Avios',
+      unit: 'Avios',
+      tiers: [
+        { rank: 'BEST', label: 'Off-Peak Business Class on Partners (Qatar Qsuites / Iberia) & Premium Cabin Sweet Spots', cpp: 2.3, tip: 'Avios are distance-based on partners, so premium cabins on shorter routes often give the best value.' },
+        { rank: 'GREAT', label: 'Short-Haul Economy on Partners (American / Alaska / Iberia)', cpp: 1.6, tip: 'Distance-based pricing makes sub-1,500-mile flights cheap in Avios.' },
+        { rank: 'SOLID', label: 'Standard British Airways Reward Flights', cpp: 1.2, tip: 'Watch carrier-imposed surcharges on long-haul BA flights, which eat into value.' },
+        { rank: 'WORST', label: 'Avios + Cash, Upgrades & Shopping', cpp: 0.8, tip: 'Avoid: mixed cash/Avios and merchandise redemptions are usually poor value.' }
+      ]
+    },
     cashback: {
       id: 'cashback',
       name: 'Cash Back / Fixed Points',
       short: 'Cash Back',
       unit: 'pts',
+      realisticIndex: 0,
       tiers: [
         { rank: 'BEST', label: 'Direct Deposit / Statement Credit / High-Yield Savings Sweep', cpp: 1.0, tip: '100% face value (1.0¢ per point/cent) directly into your bank account or card balance.' },
         { rank: 'SOLID', label: 'Discounted Promotional Gift Cards', cpp: 1.05, tip: 'Occasional 5%–10% gift card sales can slightly beat 1.0¢ face value.' },
@@ -174,7 +187,7 @@
       type: 'airline',
       name: 'British Airways / Iberia / Qatar Avios',
       badge: 'Top Multi-Card Pool',
-      ratios: { amex_mr: 1.0, chase_ur: 1.0, cap1: 1.0, bilt: 1.0 },
+      ratios: { amex_mr: 1.0, chase_ur: 1.0, cap1: 1.0, bilt: 1.0, avios: 1.0 },
       bestCpp: 2.3,
       baseCpp: 1.4,
       sweetSpot: 'Combine Amex + Chase + Capital One + Bilt into one Avios pool for Qatar Qsuites (70k), AA/Alaska short-hauls, or Iberia off-peak Business to Madrid (34k).'
@@ -278,6 +291,10 @@
   const GEMINI_KEY_STORAGE = 'perkpulse_gemini_api_key';
   const FIREBASE_CFG_STORAGE = 'perkpulse_firebase_config';
   const RENEWAL_ALERT_DAYS = 90;
+  const UI_VERSION = 3;
+  const DUE_ALERT_DAYS = 10;
+  // Currencies that are NOT bank-transferable, so transfer bonuses never apply to them
+  const NON_BONUS_CURRENCIES = ['hyatt', 'marriott', 'hilton', 'ihg_rewards', 'avios'];
 
   function getTodayIsoDate() {
     const d = new Date();
@@ -581,7 +598,7 @@
     const paidLabel = paidDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
     const yearKey = getPeriodKey('annual', activeYm || getCurrentYm());
-    const unusedAnnualBenefits = (card.benefits || []).filter(b => b.frequency === 'annual' && !Boolean(b.claimedPeriods?.[yearKey]));
+    const unusedAnnualBenefits = (card.benefits || []).filter(b => b.frequency === 'annual' && (Number(b.periodYears) || 1) <= 1 && !Boolean(b.claimedPeriods?.[yearKey]));
     const unusedAnnualValue = unusedAnnualBenefits.reduce((s, b) => s + (Number(b.amount) || 0), 0);
 
     let countdownText = `Renews in ${daysRemaining} days`;
@@ -602,8 +619,22 @@
     };
   }
 
+  // Exact balance for a month, or the latest earlier balance carried forward.
+  function getCardPointsMeta(card, ym) {
+    const h = card.pointsHistory || {};
+    if (Object.prototype.hasOwnProperty.call(h, ym)) {
+      return { pts: Number(h[ym]) || 0, carried: false, fromYm: ym };
+    }
+    const keys = Object.keys(h).filter(k => /^\d{4}-\d{2}$/.test(k) && k < ym).sort();
+    if (keys.length > 0) {
+      const k = keys[keys.length - 1];
+      return { pts: Number(h[k]) || 0, carried: true, fromYm: k };
+    }
+    return { pts: 0, carried: false, fromYm: '' };
+  }
+
   function getCardPointsForMonth(card, ym) {
-    return Number(card.pointsHistory?.[ym]) || 0;
+    return getCardPointsMeta(card, ym).pts;
   }
 
   function getProgram(currencyId) {
@@ -612,9 +643,10 @@
 
   function getCardPointsValuation(card, ym) {
     const prog = getProgram(card.currencyId);
-    const pts = getCardPointsForMonth(card, ym);
+    const meta = getCardPointsMeta(card, ym);
+    const pts = meta.pts;
     const bestTier = prog.tiers[0];
-    const realisticTier = prog.tiers[Math.min(1, prog.tiers.length - 1)];
+    const realisticTier = prog.tiers[getRealisticIndex(prog)];
     const worstTier = prog.tiers[prog.tiers.length - 1];
 
     const bestUsd = (pts * bestTier.cpp) / 100;
@@ -630,6 +662,9 @@
       bestUsd,
       realisticUsd,
       worstUsd,
+      primaryUsd: realisticUsd,
+      carried: meta.carried,
+      fromYm: meta.fromYm,
       spreadUsd: Math.max(0, bestUsd - worstUsd)
     };
   }
@@ -638,6 +673,7 @@
     const yearPrefix = activeYm.split('-')[0];
     let realizedCreditsYtd = 0;
     let unclaimedCurrentPeriodCredits = 0;
+    let multiYearEligible = 0;
 
     for (const ben of (card.benefits || [])) {
       const amt = Number(ben.amount) || 0;
@@ -649,25 +685,27 @@
       }
       const activePeriodKey = getPeriodKey(ben.frequency, activeYm);
       if (!claimed[activePeriodKey]) {
-        unclaimedCurrentPeriodCredits += amt;
+        // Once-every-N-years perks (Global Entry etc.) are not a recurring "open" credit
+        if ((Number(ben.periodYears) || 1) > 1) multiYearEligible += amt;
+        else unclaimedCurrentPeriodCredits += amt;
       }
     }
 
     let realizedOffersYtd = 0;
     let pendingOffersTotal = 0;
     for (const off of (card.offers || [])) {
-      const amt = Number(off.amount) || 0;
+      const val = getOfferUsdValue(off, card);
       if (off.redeemed) {
         const redYear = (off.redeemedDate && /^\d{4}/.test(off.redeemedDate))
           ? off.redeemedDate.slice(0, 4)
           : yearPrefix;
         if (redYear === yearPrefix) {
-          realizedOffersYtd += amt;
+          realizedOffersYtd += val;
         }
       } else {
         const meta = getOfferExpiryMeta(off.expiresAt);
         if (!meta || meta.status !== 'expired') {
-          pendingOffersTotal += amt;
+          pendingOffersTotal += val;
         }
       }
     }
@@ -678,14 +716,699 @@
       realizedTotalYtd: realizedCreditsYtd + realizedOffersYtd,
       unclaimedCurrentPeriodCredits,
       pendingOffersTotal,
+      multiYearEligible,
       availablePendingTotal: unclaimedCurrentPeriodCredits + pendingOffersTotal
     };
   }
 
   function getCardMaxAnnualCredits(card) {
     return (card.benefits || []).reduce((sum, ben) => {
-      return sum + (Number(ben.amount) || 0) * getAnnualMultiplier(ben.frequency);
+      const years = Math.max(1, Number(ben.periodYears) || 1);
+      return sum + ((Number(ben.amount) || 0) * getAnnualMultiplier(ben.frequency)) / years;
     }, 0);
+  }
+
+  // Portfolio version: perks shared across cards (e.g. Global Entry) are counted once.
+  function getPortfolioMaxAnnualCredits(cards) {
+    let total = 0;
+    const groupBest = {};
+    for (const card of (cards || [])) {
+      for (const ben of (card.benefits || [])) {
+        const years = Math.max(1, Number(ben.periodYears) || 1);
+        const annualized = ((Number(ben.amount) || 0) * getAnnualMultiplier(ben.frequency)) / years;
+        if (ben.sharedGroup) {
+          groupBest[ben.sharedGroup] = Math.max(groupBest[ben.sharedGroup] || 0, annualized);
+        } else {
+          total += annualized;
+        }
+      }
+    }
+    return total + Object.values(groupBest).reduce((s, v) => s + v, 0);
+  }
+
+  // -------------------------------------------------------------------------
+  // 4B. VALUE MODEL, ENHANCED UTILIZATION, DUE DATES, ACTIONS & DATA HEALTH (v3)
+  // -------------------------------------------------------------------------
+  function getRealisticIndex(prog) {
+    return Number.isInteger(prog.realisticIndex) ? prog.realisticIndex : Math.min(1, prog.tiers.length - 1);
+  }
+
+  function getRealisticCpp(prog) {
+    return prog.tiers[getRealisticIndex(prog)].cpp;
+  }
+
+  // Dollar value of an offer. Points offers are converted at the card program's realistic rate.
+  // "likelyAmount" lets you record what you will really get (e.g. 4% of a $60 spend, not the $250 cap).
+  function getOfferUsdValue(off, card) {
+    const likelyRaw = off.likelyAmount;
+    if (likelyRaw !== '' && likelyRaw != null && Number.isFinite(Number(likelyRaw))) {
+      return Math.max(0, Number(likelyRaw));
+    }
+    const amt = Number(off.amount) || 0;
+    if (off.unit === 'pts') {
+      const prog = getProgram(card ? card.currencyId : 'cashback');
+      return Math.round(amt * getRealisticCpp(prog)) / 100;
+    }
+    return amt;
+  }
+
+  // "7% back, limit $250" offers are entered at their cap, not at what you will realistically earn.
+  function isCapOffer(off) {
+    if (!off || off.unit === 'pts') return false;
+    if (off.likelyAmount !== '' && off.likelyAmount != null) return false;
+    const txt = `${off.title || ''} ${off.notes || ''}`;
+    const rateM = txt.match(/(\d+(?:\.\d+)?)\s*%\s*(?:cash\s*)?back/i);
+    const capM = txt.match(/(?:limit|up\s*to|maximum|max)\b[^.$]{0,25}\$\s?(\d+(?:\.\d+)?)/i);
+    if (!rateM || !capM) return false;
+    const rate = Number(rateM[1]) / 100;
+    const cap = Number(capM[1]);
+    // Only flag when you would have to spend a lot to ever earn the cap (small caps are realistic)
+    return rate > 0 && cap / rate >= 750;
+  }
+
+  function formatOfferReward(off, card) {
+    const amt = Number(off.amount) || 0;
+    if (isCapOffer(off)) return `up to $${amt} back`;
+    if (off.unit === 'pts') {
+      return `+${formatNumber(amt)} pts (~${formatMoney(getOfferUsdValue(off, card))})`;
+    }
+    const usd = getOfferUsdValue(off, card);
+    if (off.likelyAmount !== '' && off.likelyAmount != null && usd !== amt) {
+      return `~$${usd} likely (cap $${amt})`;
+    }
+    return `+$${amt}`;
+  }
+
+  function parseIsoLocal(iso) {
+    const m = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+
+  function formatDateNoYear(d) {
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+
+  function getTodayLocal() {
+    const fromIso = parseIsoLocal(getTodayIsoDate());
+    if (fromIso) return fromIso;
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
+  function makeClampedDate(year, monthIdx, day) {
+    const lastDay = new Date(year, monthIdx + 1, 0).getDate();
+    return new Date(year, monthIdx, Math.min(Math.max(1, day), lastDay));
+  }
+
+  function toCycleKey(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function daysBetweenLocal(fromDate, toDate) {
+    const u1 = Date.UTC(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
+    const u2 = Date.UTC(toDate.getFullYear(), toDate.getMonth(), toDate.getDate());
+    return Math.round((u2 - u1) / 86400000);
+  }
+
+  function getCardDueDateInfo(card) {
+    const today = getTodayLocal();
+    const dueDayRaw = Number(card.dueDay) || 0;
+    const dueDay = dueDayRaw >= 1 && dueDayRaw <= 31 ? Math.floor(dueDayRaw) : 0;
+    const exactDate = parseIsoLocal(card.dueDate);
+    const stmtBal = Math.max(0, Number(card.statementBalance) || 0);
+    const lastPaid = String(card.lastPaidDueKey || '').trim();
+
+    let targetDate = null;
+    let cycleKey = '';
+    let source = '';
+
+    if (exactDate) {
+      const daysExact = daysBetweenLocal(today, exactDate);
+      const exactKey = toCycleKey(exactDate);
+      const paidExact = lastPaid === exactKey;
+      if (daysExact >= -14 || !dueDay || !paidExact) {
+        targetDate = exactDate;
+        cycleKey = exactKey;
+        source = 'exact';
+      }
+    }
+
+    if (!targetDate && dueDay > 0) {
+      const thisMonthDue = makeClampedDate(today.getFullYear(), today.getMonth(), dueDay);
+      const thisKey = toCycleKey(thisMonthDue);
+      const daysThis = daysBetweenLocal(today, thisMonthDue);
+      const paidThis = lastPaid === thisKey;
+
+      if (daysThis >= 0) {
+        targetDate = thisMonthDue;
+        cycleKey = thisKey;
+      } else if (daysThis >= -7 && !paidThis && stmtBal > 0) {
+        targetDate = thisMonthDue;
+        cycleKey = thisKey;
+      } else {
+        targetDate = makeClampedDate(today.getFullYear(), today.getMonth() + 1, dueDay);
+        cycleKey = toCycleKey(targetDate);
+      }
+      source = 'monthly';
+    }
+
+    if (!targetDate) return null;
+
+    const daysUntil = daysBetweenLocal(today, targetDate);
+    const isPaid = lastPaid === cycleKey;
+    const isOverdue = !isPaid && daysUntil < 0;
+    const isDueSoon = !isPaid && daysUntil <= DUE_ALERT_DAYS;
+    const isUrgent = !isPaid && daysUntil <= 3;
+
+    let countdownText = '';
+    if (isPaid) countdownText = `Paid (${formatDateNoYear(targetDate)})`;
+    else if (daysUntil < 0) countdownText = `Overdue ${Math.abs(daysUntil)}d`;
+    else if (daysUntil === 0) countdownText = 'Due Today!';
+    else if (daysUntil === 1) countdownText = 'Due Tomorrow';
+    else countdownText = `Due in ${daysUntil}d`;
+
+    let badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
+    if (isPaid) badgeClass = 'bg-emerald-50 text-emerald-800 border-emerald-200';
+    else if (isOverdue || isUrgent) badgeClass = 'bg-rose-100 text-rose-800 border-rose-200';
+    else if (daysUntil <= 7) badgeClass = 'bg-amber-100 text-amber-900 border-amber-200';
+    else if (isDueSoon) badgeClass = 'bg-sky-100 text-sky-900 border-sky-200';
+
+    return {
+      targetDate,
+      dateLabel: formatDateNoYear(targetDate),
+      cycleKey,
+      daysUntil,
+      isPaid,
+      isOverdue,
+      isDueSoon,
+      isUrgent,
+      countdownText,
+      badgeClass,
+      source,
+      statementBalance: stmtBal
+    };
+  }
+
+  function formatUtilPct(pct) {
+    if (!pct || pct <= 0) return '0%';
+    if (pct < 10 && Math.abs(pct - Math.round(pct)) >= 0.05) return `${pct.toFixed(1)}%`;
+    return `${Math.round(pct)}%`;
+  }
+
+  // Utilization = statement balance (unless paid) combined with any active balance transfer.
+  function getEnhancedCardUtil(card) {
+    const base = getCardUtilizationInfo(card);
+    const due = getCardDueDateInfo(card);
+    const creditLimit = Math.max(0, Number(base.creditLimit || card.creditLimit) || 0);
+    const activeBtBalance = base.hasActiveBt ? Math.max(0, Number(base.usedBalance) || 0) : 0;
+    const rawStmtBalance = Math.max(0, Number(card.statementBalance) || 0);
+    const isStmtPaid = due ? due.isPaid : (String(card.lastPaidDueKey || '') === state.activeMonth);
+    const effectiveStmtBalance = isStmtPaid ? 0 : rawStmtBalance;
+    const stmtIncludesBt = card.statementIncludesBt !== false;
+
+    const usedBalance = stmtIncludesBt
+      ? Math.max(effectiveStmtBalance, activeBtBalance)
+      : effectiveStmtBalance + activeBtBalance;
+
+    const utilizationPct = creditLimit > 0 ? Math.round((usedBalance / creditLimit) * 1000) / 10 : 0;
+    const availableCredit = Math.max(0, creditLimit - usedBalance);
+    const barWidthPct = usedBalance > 0 ? Math.min(100, Math.max(3, Math.round(utilizationPct))) : 0;
+
+    let barColor = 'bg-emerald-500';
+    let badgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+    if (utilizationPct >= 70) {
+      barColor = 'bg-rose-500';
+      badgeClass = 'bg-rose-100 text-rose-800 border-rose-200';
+    } else if (utilizationPct >= 30) {
+      barColor = 'bg-amber-500';
+      badgeClass = 'bg-amber-100 text-amber-900 border-amber-200';
+    } else if (activeBtBalance > 0 && effectiveStmtBalance === 0) {
+      barColor = 'bg-sky-600';
+      badgeClass = 'bg-sky-100 text-sky-900 border-sky-200';
+    }
+
+    return {
+      creditLimit,
+      rawStmtBalance,
+      effectiveStmtBalance,
+      activeBtBalance,
+      hasActiveBt: Boolean(base.hasActiveBt && activeBtBalance > 0),
+      hasStatementBalance: effectiveStmtBalance > 0,
+      isStmtPaid,
+      stmtIncludesBt,
+      usedBalance,
+      availableCredit,
+      utilizationPct,
+      utilizationLabel: formatUtilPct(utilizationPct),
+      barWidthPct,
+      barColor,
+      badgeClass
+    };
+  }
+
+  function getEnhancedPortfolioCreditSummary(cards) {
+    let totalLimit = 0;
+    let totalUsed = 0;
+    let totalStmtBalance = 0;
+    let totalActiveBtBalance = 0;
+    let dueSoonCount = 0;
+
+    for (const card of (cards || [])) {
+      const u = getEnhancedCardUtil(card);
+      totalLimit += u.creditLimit;
+      totalUsed += u.usedBalance;
+      totalStmtBalance += u.effectiveStmtBalance;
+      totalActiveBtBalance += u.activeBtBalance;
+      const due = getCardDueDateInfo(card);
+      if (due && due.isDueSoon) dueSoonCount++;
+    }
+
+    const totalAvailableCredit = Math.max(0, totalLimit - totalUsed);
+    const portfolioUtilizationPct = totalLimit > 0 ? Math.round((totalUsed / totalLimit) * 1000) / 10 : 0;
+
+    return {
+      totalLimit,
+      totalUsed,
+      totalStmtBalance,
+      totalActiveBtBalance,
+      totalAvailableCredit,
+      portfolioUtilizationPct,
+      utilizationLabel: formatUtilPct(portfolioUtilizationPct),
+      dueSoonCount
+    };
+  }
+
+  // How much of the statement balance to pay down to reach a target utilization (default 10%).
+  function getPaydownToTarget(card, targetPct = 10) {
+    const u = getEnhancedCardUtil(card);
+    if (u.creditLimit <= 0 || u.effectiveStmtBalance <= 0) return 0;
+    const target = (u.creditLimit * targetPct) / 100;
+    return Math.max(0, Math.min(u.effectiveStmtBalance, Math.ceil(u.usedBalance - target)));
+  }
+
+  function getPeriodEndDate(frequency, ym) {
+    const [y, m] = ym.split('-').map(Number);
+    if (frequency === 'monthly') return new Date(y, m, 0);
+    if (frequency === 'quarterly') return new Date(y, Math.ceil(m / 3) * 3, 0);
+    if (frequency === 'semiannual') return new Date(y, m <= 6 ? 6 : 12, 0);
+    return new Date(y, 12, 0);
+  }
+
+  function urgencyForDays(daysLeft) {
+    if (daysLeft == null) return 'later';
+    if (daysLeft <= 7) return 'now';
+    if (daysLeft <= 30) return 'soon';
+    return 'later';
+  }
+
+  // Ranked "what should I do next" list. Always uses TODAY's real period, not the browsed month.
+  function getActionItems() {
+    const today = getTodayLocal();
+    const curYm = getCurrentYm();
+    const curYear = curYm.slice(0, 4);
+    const items = [];
+    const summary = {
+      annualFarCount: 0,
+      annualFarValue: 0,
+      noExpiryOfferCount: 0,
+      noExpiryOfferValue: 0,
+      expiredCount: 0,
+      expiredValue: 0,
+      daysToYearEnd: daysBetweenLocal(today, new Date(today.getFullYear(), 11, 31))
+    };
+
+    const claimedGroups = new Set();
+    for (const c of state.cards) {
+      for (const b of (c.benefits || [])) {
+        if (b.sharedGroup && Object.keys(b.claimedPeriods || {}).some(k => b.claimedPeriods[k] && k.startsWith(curYear))) {
+          claimedGroups.add(b.sharedGroup);
+        }
+      }
+    }
+    const seenGroups = new Set();
+
+    for (const card of state.cards) {
+      // ---- recurring credits
+      for (const b of (card.benefits || [])) {
+        const amt = Number(b.amount) || 0;
+        if (amt <= 0) continue;
+        const key = getPeriodKey(b.frequency, curYm);
+        if (b.claimedPeriods?.[key]) continue;
+
+        if ((Number(b.periodYears) || 1) > 1) {
+          const grp = b.sharedGroup || b.id;
+          if (claimedGroups.has(grp) || seenGroups.has(grp)) continue;
+          seenGroups.add(grp);
+          items.push({
+            id: `multi:${grp}`, kind: 'multiyear', urgency: 'later', daysLeft: null, valueUsd: amt,
+            cardId: card.id, cardName: card.name, benefitId: b.id, periodKey: key,
+            title: `${b.title}`,
+            detail: `Once per ${b.periodYears} years. Only one card needs to claim it, so use whichever card you'll pay the fee with.`,
+            dateLabel: ''
+          });
+          continue;
+        }
+
+        const end = getPeriodEndDate(b.frequency, curYm);
+        const daysLeft = daysBetweenLocal(today, end);
+        if ((b.frequency === 'annual' || b.frequency === 'semiannual') && daysLeft > 90) {
+          summary.annualFarCount++;
+          summary.annualFarValue += amt;
+          continue;
+        }
+        items.push({
+          id: `credit:${card.id}:${b.id}:${key}`, kind: 'credit', urgency: urgencyForDays(daysLeft), daysLeft,
+          valueUsd: amt, cardId: card.id, cardName: card.name, benefitId: b.id, periodKey: key,
+          title: b.title,
+          detail: b.instructions || '',
+          dateLabel: `resets ${formatDateNoYear(new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1))}`
+        });
+      }
+
+      // ---- merchant offers
+      for (const off of (card.offers || [])) {
+        if (off.redeemed) continue;
+        const val = getOfferUsdValue(off, card);
+        const meta = getOfferExpiryMeta(off.expiresAt);
+        if (!meta) {
+          if (val > 0) { summary.noExpiryOfferCount++; summary.noExpiryOfferValue += val; }
+          continue;
+        }
+        if (meta.status === 'expired') {
+          if (val > 0) { summary.expiredCount++; summary.expiredValue += val; }
+          continue;
+        }
+        if (val <= 0 || meta.diffDays > 60) continue;
+        items.push({
+          id: `offer:${card.id}:${off.id}`, kind: 'offer', urgency: urgencyForDays(meta.diffDays), daysLeft: meta.diffDays,
+          valueUsd: val, cardId: card.id, cardName: card.name, offerId: off.id,
+          title: off.title, detail: off.notes || '', dateLabel: `expires ${formatDateNoYear(parseIsoLocal(off.expiresAt))}`,
+          isPoints: off.unit === 'pts', isCap: isCapOffer(off)
+        });
+      }
+
+      // ---- payment due
+      const due = getCardDueDateInfo(card);
+      if (due && due.isDueSoon && !due.isPaid) {
+        items.push({
+          id: `pay:${card.id}:${due.cycleKey}`, kind: 'pay', urgency: due.daysUntil <= 7 ? 'now' : 'soon', daysLeft: due.daysUntil,
+          valueUsd: due.statementBalance, cardId: card.id, cardName: card.name,
+          title: due.statementBalance > 0 ? `Pay statement balance ${formatMoneyExact(due.statementBalance)}` : 'Payment due (no balance entered)',
+          detail: due.countdownText, dateLabel: `due ${due.dateLabel}`
+        });
+      }
+
+      // ---- high utilization
+      const util = getEnhancedCardUtil(card);
+      if (util.creditLimit > 0 && util.utilizationPct >= 30 && util.effectiveStmtBalance > 0) {
+        const pay = getPaydownToTarget(card, 10);
+        items.push({
+          id: `util:${card.id}`, kind: 'util', urgency: 'soon', daysLeft: due ? due.daysUntil : null,
+          valueUsd: pay, cardId: card.id, cardName: card.name,
+          title: `Utilization is ${util.utilizationLabel}. Pay ${formatMoney(pay)} before the statement closes to reach 10%`,
+          detail: 'Issuers report the balance on your statement closing date, so pay down before it closes, not just before the due date.',
+          dateLabel: ''
+        });
+      }
+
+      // ---- fee renewal
+      const ren = getCardRenewalInfo(card, curYm);
+      if (ren && ren.inRenewalWindow && (Number(card.annualFee) || 0) > 0) {
+        items.push({
+          id: `renew:${card.id}`, kind: 'renewal', urgency: ren.daysRemaining <= 30 ? 'soon' : 'later', daysLeft: ren.daysRemaining,
+          valueUsd: Number(card.annualFee) || 0, cardId: card.id, cardName: card.name,
+          title: `${formatMoney(card.annualFee)} annual fee renews. Keep, downgrade or cancel?`,
+          detail: ren.unusedAnnualValue > 0 ? `${formatMoney(ren.unusedAnnualValue)} of annual perks are still open.` : 'All annual perks claimed.',
+          dateLabel: `renews ${ren.nextRenewalLabel}`
+        });
+      }
+
+      // ---- balance transfer promo ending
+      const bt = getCardBalanceTransferInfo(card);
+      if (bt && bt.active && bt.balance > 0 && bt.promoDaysLeft != null && bt.promoDaysLeft <= 60) {
+        items.push({
+          id: `bt:${card.id}`, kind: 'bt', urgency: bt.promoDaysLeft <= 30 ? 'now' : 'soon', daysLeft: bt.promoDaysLeft,
+          valueUsd: bt.balance, cardId: card.id, cardName: card.name,
+          title: `${bt.promoApr}% promo ends. ${formatMoney(bt.balance)} balance moves to ${bt.stdApr}% APR`,
+          detail: `Payoff target ${formatMoney(bt.monthlyPayoffTarget)}/mo`, dateLabel: bt.promoEndLabel ? `ends ${bt.promoEndLabel}` : ''
+        });
+      }
+    }
+
+    const urgOrder = { now: 0, soon: 1, later: 2 };
+    const kindOrder = { pay: 0, bt: 1, credit: 2, offer: 2, util: 3, renewal: 3, multiyear: 4 };
+    items.sort((a, b) =>
+      (urgOrder[a.urgency] - urgOrder[b.urgency]) ||
+      ((kindOrder[a.kind] ?? 9) - (kindOrder[b.kind] ?? 9)) ||
+      (b.valueUsd - a.valueUsd)
+    );
+
+    const dollarKinds = new Set(['credit', 'offer', 'multiyear']);
+    const bucket = (u) => items.filter(i => i.urgency === u);
+    const dollars = (list) => list.filter(i => dollarKinds.has(i.kind) && !i.isCap).reduce((s, i) => s + i.valueUsd, 0);
+    summary.nowCount = bucket('now').length;
+    summary.soonCount = bucket('soon').length;
+    summary.laterCount = bucket('later').length;
+    summary.nowValue = dollars(bucket('now'));
+    summary.soonValue = dollars(bucket('soon'));
+    summary.laterValue = dollars(bucket('later'));
+    return { items, summary };
+  }
+
+  // ---- data health ---------------------------------------------------------
+  function isChargeCard(card) {
+    return /^(american express|amex)®?\s+(gold|platinum|green)\s+card$/i.test(String(card.name || '').trim());
+  }
+
+  function getCardCoverage(card) {
+    const checks = [
+      { key: 'limit', label: 'credit limit', ok: isChargeCard(card) || (Number(card.creditLimit) || 0) > 0 },
+      { key: 'rates', label: 'earning rates', ok: (card.earningRates || []).length > 0 },
+      { key: 'prots', label: 'protections', ok: (card.protections || []).length > 0 },
+      { key: 'due', label: 'due day', ok: (Number(card.dueDay) || 0) >= 1 || Boolean(card.dueDate) },
+      { key: 'points', label: 'points balance', ok: Object.keys(card.pointsHistory || {}).length > 0 }
+    ];
+    if ((Number(card.annualFee) || 0) > 0) checks.push({ key: 'feeDate', label: 'fee paid date', ok: Boolean(card.feePaidDate) });
+    const have = checks.filter(c => c.ok).length;
+    return { checks, have, total: checks.length, pct: Math.round((have / checks.length) * 100), missing: checks.filter(c => !c.ok) };
+  }
+
+  function getPortfolioCoverage(cards) {
+    let have = 0, total = 0;
+    for (const c of (cards || [])) {
+      const cov = getCardCoverage(c);
+      have += cov.have;
+      total += cov.total;
+    }
+    return { have, total, pct: total > 0 ? Math.round((have / total) * 100) : 100 };
+  }
+
+  const AMOUNT_NOTE_RE = /\$\s?(\d+(?:\.\d+)?)[^.$]{0,70}?\b(?:each|per|every|a)\s+(month|calendar year|year|quarter)\b/i;
+  const NOTE_FREQ = { monthly: 'month', quarterly: 'quarter', annual: 'year', semiannual: '' };
+
+  function getDataQualityIssues() {
+    const issues = [];
+    const curYear = new Date().getFullYear();
+    const groupCounts = {};
+    const nowMs = Date.now();
+
+    for (const card of state.cards) {
+      for (const b of (card.benefits || [])) {
+        if (b.sharedGroup) groupCounts[b.sharedGroup] = (groupCounts[b.sharedGroup] || 0) + 1;
+
+        const txt = String(b.instructions || '');
+        const distinct = new Set((txt.match(/\$\s?\d+(?:\.\d+)?/g) || []).map(s => s.replace(/\s/g, '')));
+        const m = txt.match(AMOUNT_NOTE_RE);
+        if (m && distinct.size === 1) {
+          const noteAmt = Number(m[1]);
+          const noteUnit = m[2].toLowerCase().replace('calendar ', '');
+          const wantUnit = NOTE_FREQ[b.frequency];
+          if (wantUnit && noteUnit === wantUnit && Math.abs(noteAmt - (Number(b.amount) || 0)) > 0.001) {
+            issues.push({
+              id: `amt:${card.id}:${b.id}`, severity: 'high', cardId: card.id, cardName: card.name,
+              message: `"${b.title}" is entered as $${b.amount} per ${wantUnit}, but its notes say $${noteAmt} per ${wantUnit}.`,
+              fix: { type: 'set-benefit-amount', cardId: card.id, benefitId: b.id, amount: noteAmt, label: `Set to $${noteAmt}` }
+            });
+          }
+        }
+      }
+
+      if ((Number(card.annualFee) || 0) > 0 && !card.feePaidDate) {
+        issues.push({
+          id: `fee:${card.id}`, severity: 'high', cardId: card.id, cardName: card.name,
+          message: `${formatMoney(card.annualFee)} annual fee but no "fee paid" date, so no renewal alert.`,
+          fix: { type: 'open-edit', cardId: card.id, label: 'Add date' }
+        });
+      }
+
+      if ((Number(card.statementBalance) || 0) > 0 && !((Number(card.dueDay) || 0) >= 1 || card.dueDate)) {
+        issues.push({
+          id: `due:${card.id}`, severity: 'high', cardId: card.id, cardName: card.name,
+          message: `${formatMoneyExact(card.statementBalance)} statement balance but no due day, so no payment alert.`,
+          fix: { type: 'open-extras', cardId: card.id, tab: 'billing', label: 'Add due day' }
+        });
+      }
+
+      if (/british airways/i.test(card.name) && card.currencyId !== 'avios') {
+        issues.push({
+          id: `cur:${card.id}`, severity: 'high', cardId: card.id, cardName: card.name,
+          message: 'This card earns Avios, not a bank currency, so it distorts transfer-pool totals.',
+          fix: { type: 'set-currency', cardId: card.id, currencyId: 'avios', label: 'Switch to Avios' }
+        });
+      }
+
+      const noteStale = [...(card.earningRates || []), ...(card.protections || [])].some(r => {
+        const mm = String(r.notes || '').match(/\b(?:through|until|expires?|ends?|by)\b[^.]{0,40}?\b(20\d{2})\b/i);
+        return mm && Number(mm[1]) < curYear;
+      });
+      if (noteStale) {
+        issues.push({
+          id: `stale-note:${card.id}`, severity: 'medium', cardId: card.id, cardName: card.name,
+          message: 'A rate or protection note mentions a past promo date, so it may be outdated.',
+          fix: { type: 'open-extras', cardId: card.id, tab: 'rates', label: 'Review' }
+        });
+      }
+
+      const old = [...(card.earningRates || []), ...(card.protections || [])].filter(r => {
+        if (!r.verifiedAt) return false;
+        const t = Date.parse(r.verifiedAt);
+        return Number.isFinite(t) && (nowMs - t) / 86400000 > 180;
+      });
+      const capOffers = (card.offers || []).filter(o => !o.redeemed && isCapOffer(o));
+      if (capOffers.length > 0) {
+        const capTotal = capOffers.reduce((s, o) => s + (Number(o.amount) || 0), 0);
+        issues.push({
+          id: `cap:${card.id}`, severity: 'medium', cardId: card.id, cardName: card.name,
+          message: `${capOffers.length} "% back" offer${capOffers.length === 1 ? ' is' : 's are'} entered at the maximum cap (${formatMoney(capTotal)} total), not what you would realistically earn. They are left out of the Action Center dollar totals until you set a realistic value.`,
+          fix: { type: 'open-card', cardId: card.id, label: 'Set values' }
+        });
+      }
+
+      if (old.length > 0) {
+        issues.push({
+          id: `verify:${card.id}`, severity: 'low', cardId: card.id, cardName: card.name,
+          message: `${old.length} AI-fetched item${old.length === 1 ? ' is' : 's are'} over 180 days old. Re-verify against the card's current guide.`,
+          fix: { type: 'open-extras', cardId: card.id, tab: 'rates', label: 'Review' }
+        });
+      }
+    }
+
+    for (const [grp, n] of Object.entries(groupCounts)) {
+      if (n > 1) {
+        issues.push({
+          id: `group:${grp}`, severity: 'info', cardId: '', cardName: '',
+          message: `"${grp.replace(/_/g, ' ')}" credit appears on ${n} cards. It is only counted once in portfolio totals.`,
+          fix: null
+        });
+      }
+    }
+
+    const sevOrder = { high: 0, medium: 1, low: 2, info: 3 };
+    issues.sort((a, b) => sevOrder[a.severity] - sevOrder[b.severity]);
+    return issues;
+  }
+
+  function applyDataFix(fix) {
+    if (!fix) return false;
+    const card = state.cards.find(c => c.id === fix.cardId);
+    if (fix.type === 'set-benefit-amount' && card) {
+      const ben = (card.benefits || []).find(b => b.id === fix.benefitId);
+      if (!ben) return false;
+      ben.amount = fix.amount;
+      saveState(false);
+      return true;
+    }
+    if (fix.type === 'set-currency' && card) {
+      card.currencyId = fix.currencyId;
+      saveState(false);
+      return true;
+    }
+    return false;
+  }
+
+  // ---- monthly snapshots (real history instead of guessed trend lines) ------
+  function computeSnapshotMetrics() {
+    const ym = getCurrentYm();
+    let pointsReal = 0, pointsBest = 0, perks = 0, open = 0, fees = 0;
+    for (const c of state.cards) {
+      const val = getCardPointsValuation(c, ym);
+      pointsReal += val.realisticUsd;
+      pointsBest += val.bestUsd;
+      fees += Number(c.annualFee) || 0;
+      const bd = getCardBenefitBreakdown(c, ym);
+      perks += bd.realizedTotalYtd;
+      open += bd.availablePendingTotal;
+    }
+    const cs = getEnhancedPortfolioCreditSummary(state.cards);
+    const round2 = (n) => Math.round(n * 100) / 100;
+    return {
+      t: new Date().toISOString(),
+      cards: state.cards.length,
+      pointsRealUsd: round2(pointsReal),
+      pointsBestUsd: round2(pointsBest),
+      perksYtd: round2(perks),
+      openPerks: round2(open),
+      fees,
+      limit: cs.totalLimit,
+      used: round2(cs.totalUsed),
+      stmt: round2(cs.totalStmtBalance),
+      bt: round2(cs.totalActiveBtBalance),
+      utilPct: cs.portfolioUtilizationPct
+    };
+  }
+
+  function recordSnapshot() {
+    if (!state.cards.length) return;
+    try {
+      state.snapshots[getCurrentYm()] = computeSnapshotMetrics();
+      const keys = Object.keys(state.snapshots).sort();
+      while (keys.length > 36) delete state.snapshots[keys.shift()];
+    } catch (err) {
+      console.warn('Snapshot warning:', err);
+    }
+  }
+
+  function mergeSnapshots(incoming) {
+    if (!incoming || typeof incoming !== 'object') return;
+    for (const [ym, snap] of Object.entries(incoming)) {
+      if (!/^\d{4}-\d{2}$/.test(ym) || !snap || typeof snap !== 'object') continue;
+      const mine = state.snapshots[ym];
+      if (!mine || String(snap.t || '') > String(mine.t || '')) state.snapshots[ym] = snap;
+    }
+  }
+
+  // Portfolio points value at any month, carrying each card's last known balance forward.
+  function getPortfolioPointsSeriesPoint(ym) {
+    let real = 0, best = 0, withData = 0, expected = 0;
+    for (const c of state.cards) {
+      const latest = getCardPointsValuation(c, getCurrentYm());
+      if (latest.pts > 0) expected++;
+      const meta = getCardPointsMeta(c, ym);
+      if (meta.fromYm) {
+        const v = getCardPointsValuation(c, ym);
+        real += v.realisticUsd;
+        best += v.bestUsd;
+        if (latest.pts > 0) withData++;
+      }
+    }
+    return { realUsd: real, bestUsd: best, partial: expected > 0 && withData < expected, hasData: withData > 0 };
+  }
+
+  // Backfill: mark every earlier period of this year as claimed for one benefit.
+  function backfillBenefitPeriods(ben, uptoYm) {
+    const [y, m] = uptoYm.split('-').map(Number);
+    if (!ben.claimedPeriods) ben.claimedPeriods = {};
+    let marked = 0;
+    const mark = (k) => { if (!ben.claimedPeriods[k]) { ben.claimedPeriods[k] = true; marked++; } };
+    if (ben.frequency === 'monthly') {
+      for (let mm = 1; mm < m; mm++) mark(`${y}-${String(mm).padStart(2, '0')}`);
+    } else if (ben.frequency === 'quarterly') {
+      for (let q = 1; q < Math.ceil(m / 3); q++) mark(`${y}-Q${q}`);
+    } else if (ben.frequency === 'semiannual') {
+      if (m > 6) mark(`${y}-H1`);
+    }
+    return marked;
   }
 
   // -------------------------------------------------------------------------
@@ -762,7 +1485,7 @@
 
   const state = {
     activeMonth: getCurrentYm(),
-    selectedView: 'portfolio',
+    selectedView: 'actions',
     benefitFilter: 'all',
     offerFilter: 'all',
     showOfferExpirations: true,
@@ -771,6 +1494,7 @@
     poolCategoryFilter: 'all',
     analyticsGranularity: 'monthly',
     analyticsCardFilter: 'all',
+    snapshots: {},
     cards: []
   };
 
@@ -781,23 +1505,52 @@
   let firebaseRef = null;
   let isRemoteUpdate = false;
 
+  function detectOfferUnit(o) {
+    if (o.unit === 'pts' || o.unit === 'usd') return o.unit;
+    const txt = `${o.title || ''} ${o.notes || ''}`;
+    const amt = Number(o.amount) || 0;
+    if (amt >= 500 && /\b(points?|miles|pts)\b/i.test(txt)) return 'pts';
+    return 'usd';
+  }
+
+  function detectBenefitMeta(b) {
+    const txt = `${b.title || ''} ${b.instructions || ''}`;
+    let sharedGroup = typeof b.sharedGroup === 'string' ? b.sharedGroup : '';
+    let periodYears = Number(b.periodYears) || 0;
+    if (/global\s*entry|tsa\s*pre/i.test(txt)) {
+      sharedGroup = sharedGroup || 'global_entry';
+      periodYears = periodYears || 4;
+    } else if (!periodYears && /every\s+(?:4|four|5|five)(?:\.5)?\s+years?/i.test(txt)) {
+      periodYears = 4;
+    }
+    return { sharedGroup, periodYears: Math.max(1, Math.round(periodYears || 1)) };
+  }
+
   function normalizeCards(cards) {
-    return (Array.isArray(cards) ? cards : []).map(c => ({
-      ...c,
-      creditLimit: Math.max(0, Number(c.creditLimit) || 0),
-      feePaidDate: typeof c.feePaidDate === 'string' ? c.feePaidDate : '',
-      balanceTransfer: normalizeBalanceTransfer(c.balanceTransfer),
-      pointsHistory: c.pointsHistory && typeof c.pointsHistory === 'object' ? c.pointsHistory : {},
-      benefits: Array.isArray(c.benefits) ? c.benefits.map(b => ({
-        ...b,
-        claimedPeriods: b.claimedPeriods && typeof b.claimedPeriods === 'object' ? b.claimedPeriods : {}
-      })) : [],
-      offers: Array.isArray(c.offers) ? c.offers.map(o => ({
-        ...o,
-        redeemed: Boolean(o.redeemed),
-        redeemedDate: typeof o.redeemedDate === 'string' ? o.redeemedDate : (o.redeemed ? getTodayIsoDate() : '')
-      })) : []
-    }));
+    return (Array.isArray(cards) ? cards : []).map(c => {
+      let currencyId = c.currencyId;
+      if (/british airways/i.test(c.name || '') && (!currencyId || currencyId === 'chase_ur')) currencyId = 'avios';
+      return {
+        ...c,
+        currencyId,
+        creditLimit: Math.max(0, Number(c.creditLimit) || 0),
+        feePaidDate: typeof c.feePaidDate === 'string' ? c.feePaidDate : '',
+        balanceTransfer: normalizeBalanceTransfer(c.balanceTransfer),
+        pointsHistory: c.pointsHistory && typeof c.pointsHistory === 'object' ? c.pointsHistory : {},
+        benefits: Array.isArray(c.benefits) ? c.benefits.map(b => ({
+          ...b,
+          ...detectBenefitMeta(b),
+          claimedPeriods: b.claimedPeriods && typeof b.claimedPeriods === 'object' ? b.claimedPeriods : {}
+        })) : [],
+        offers: Array.isArray(c.offers) ? c.offers.map(o => ({
+          ...o,
+          unit: detectOfferUnit(o),
+          likelyAmount: (o.likelyAmount === '' || o.likelyAmount == null) ? '' : Math.max(0, Number(o.likelyAmount) || 0),
+          redeemed: Boolean(o.redeemed),
+          redeemedDate: typeof o.redeemedDate === 'string' ? o.redeemedDate : (o.redeemed ? getTodayIsoDate() : '')
+        })) : []
+      };
+    });
   }
 
   function loadState() {
@@ -815,6 +1568,9 @@
           if (parsed.analyticsGranularity === 'yearly' || parsed.analyticsGranularity === 'monthly') {
             state.analyticsGranularity = parsed.analyticsGranularity;
           }
+          if (parsed.snapshots && typeof parsed.snapshots === 'object') state.snapshots = parsed.snapshots;
+          // First launch of this version lands on the Action Center
+          if (parsed.uiVersion !== UI_VERSION) state.selectedView = 'actions';
           return;
         }
       }
@@ -842,14 +1598,18 @@
     await writable.write(JSON.stringify({
       app: 'PerkPulse',
       exportedAt: new Date().toISOString(),
-      cards: state.cards
+      cards: state.cards,
+      snapshots: state.snapshots
     }, null, 2));
     await writable.close();
   }
 
   function saveState(manualToast = false) {
+    if (!isRemoteUpdate) recordSnapshot();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        uiVersion: UI_VERSION,
+        snapshots: state.snapshots,
         activeMonth: state.activeMonth,
         selectedView: state.selectedView,
         showOfferExpirations: state.showOfferExpirations,
@@ -871,6 +1631,7 @@
     if (firebaseRef && !isRemoteUpdate) {
       firebaseRef.set({
         cards: state.cards,
+        snapshots: state.snapshots,
         updatedAt: new Date().toISOString()
       }).then(() => {
         updateSavedBadge();
@@ -905,7 +1666,9 @@
   // -------------------------------------------------------------------------
   // 6. GEMINI API CALLER & BALANCE TRANSFER PARSER
   // -------------------------------------------------------------------------
-  async function callGeminiPrompt(promptText) {
+  // Returns { text, grounded }. With opts.grounded the call asks Gemini to use Google Search so
+  // benefit details are current instead of recalled from training data; falls back gracefully.
+  async function callGeminiPromptEx(promptText, opts = {}) {
     const apiKey = (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
     if (!apiKey) throw new Error('NO_API_KEY');
 
@@ -915,17 +1678,24 @@
       'gemini-3-flash-preview',
       'gemini-3.8-flash'
     ];
+    const post = (modelName, withSearch) => {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const body = { contents: [{ parts: [{ text: promptText }] }] };
+      if (withSearch) body.tools = [{ google_search: {} }];
+      return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    };
+
     let res = null;
     let lastErrBody = '';
+    let grounded = false;
     for (const modelName of modelsToTry) {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: promptText }] }]
-        })
-      });
+      if (opts.grounded) {
+        res = await post(modelName, true);
+        if (res.ok) { grounded = true; break; }
+        lastErrBody = await res.text();
+        if (res.status === 404 || res.status === 429) continue;
+      }
+      res = await post(modelName, false);
       if (res.ok) break;
       lastErrBody = await res.text();
       if (res.status !== 404 && res.status !== 429) break;
@@ -936,7 +1706,105 @@
     }
 
     const data = await res.json();
-    return data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+    const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+    return { text, grounded };
+  }
+
+  async function callGeminiPrompt(promptText, opts = {}) {
+    return (await callGeminiPromptEx(promptText, opts)).text;
+  }
+
+  function extractJsonArray(resp) {
+    const cleaned = String(resp || '').replace(/```json/gi, '').replace(/```/g, '').trim();
+    const m = cleaned.match(/\[[\s\S]*\]/);
+    if (!m) throw new Error('Could not find JSON array in AI response.');
+    const arr = JSON.parse(m[0]);
+    if (!Array.isArray(arr)) throw new Error('AI response was not a list.');
+    return arr;
+  }
+
+  function stampSource(grounded) {
+    return { source: grounded ? 'ai-web' : 'ai-memory', verifiedAt: getTodayIsoDate() };
+  }
+
+  async function aiFetchEarningRates(card) {
+    const prompt = `Today is ${getTodayIsoDate()}. Use the issuer's current official card page or benefits guide if you can search.
+List the standard U.S. cash back / points earning rates for the credit card "${card.name}" (${card.issuer || ''}).
+Do NOT include promotional rates whose end date has already passed.
+Return ONLY a valid JSON array (no markdown fences) where each item has:
+{"category": "Short category name (e.g. Dining, Groceries, Travel, Everything Else)", "rate": "Short rate (e.g. 4x pts or 3% cash back)", "notes": "Any annual/quarterly caps, portal requirements, or exclusions"}
+Keep it concise (3 to 7 main categories). If you are unsure about this exact card, include only well-established rates.`;
+    const { text, grounded } = await callGeminiPromptEx(prompt, { grounded: true });
+    const arr = extractJsonArray(text);
+    if (!Array.isArray(card.earningRates)) card.earningRates = [];
+    const existing = new Set(card.earningRates.map(r => String(r.category || '').toLowerCase()));
+    let added = 0;
+    arr.forEach((item, idx) => {
+      const cat = String(item.category || '').trim();
+      const rate = String(item.rate || '').trim();
+      if (!cat || !rate || existing.has(cat.toLowerCase())) return;
+      card.earningRates.push({
+        id: `rate_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+        category: cat, rate, notes: String(item.notes || '').trim(), ...stampSource(grounded)
+      });
+      existing.add(cat.toLowerCase());
+      added++;
+    });
+    return { added, grounded };
+  }
+
+  async function aiFetchProtections(card) {
+    const prompt = `Today is ${getTodayIsoDate()}. Use the issuer's current official Guide to Benefits if you can search.
+List the key purchase, travel, rental car, warranty, return, and cell phone protection benefits included with the U.S. credit card "${card.name}" (${card.issuer || ''}).
+Return ONLY a valid JSON array (no markdown fences) where each item has:
+{"type": "Benefit name (e.g. Rental Car Insurance, Extended Warranty, Return Protection, Purchase Protection, Cell Phone Protection, Trip Delay Reimbursement, No Foreign Transaction Fee)", "coverageLevel": "Short qualifier (e.g. Primary, Secondary, +1 Year, 90 Days, or empty string)", "maxAmount": "Limit/cap (e.g. $75,000, $10,000/claim, $300/item, or empty string)", "notes": "Important requirements or exclusions"}
+Only include benefits this card actually offers. If the card has none, return an empty array [].`;
+    const { text, grounded } = await callGeminiPromptEx(prompt, { grounded: true });
+    const arr = extractJsonArray(text);
+    if (!Array.isArray(card.protections)) card.protections = [];
+    const existing = new Set(card.protections.map(p => String(p.type || '').toLowerCase()));
+    let added = 0;
+    arr.forEach((item, idx) => {
+      const type = String(item.type || '').trim();
+      if (!type || existing.has(type.toLowerCase())) return;
+      card.protections.push({
+        id: `prot_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+        type,
+        coverageLevel: String(item.coverageLevel || '').trim(),
+        maxAmount: String(item.maxAmount || '').trim(),
+        notes: String(item.notes || '').trim(),
+        ...stampSource(grounded)
+      });
+      existing.add(type.toLowerCase());
+      added++;
+    });
+    return { added, grounded };
+  }
+
+  // One click: fill every missing earning-rate / protection list across the wallet.
+  async function aiFillAllGaps(onProgress) {
+    const todo = [];
+    for (const card of state.cards) {
+      if (!(card.earningRates || []).length) todo.push({ card, kind: 'rates' });
+      if (!(card.protections || []).length) todo.push({ card, kind: 'prots' });
+    }
+    const result = { total: todo.length, done: 0, added: 0, failed: [], grounded: false };
+    for (const job of todo) {
+      if (onProgress) onProgress(result, job);
+      try {
+        const r = job.kind === 'rates' ? await aiFetchEarningRates(job.card) : await aiFetchProtections(job.card);
+        result.added += r.added;
+        if (r.grounded) result.grounded = true;
+        saveState(false);
+      } catch (err) {
+        if (err.message === 'NO_API_KEY') throw err;
+        result.failed.push(`${job.card.name} (${job.kind === 'rates' ? 'rates' : 'protections'}): ${err.message}`);
+      }
+      result.done++;
+      await new Promise(r => setTimeout(r, 700));
+    }
+    if (onProgress) onProgress(result, null);
+    return result;
   }
 
   function readBalanceTransferFromForm(prefix) {
@@ -1068,7 +1936,7 @@ Return ONLY a valid JSON object (no markdown fences) with this exact structure:
   "issuer": "Bank / Issuer Name",
   "annualFee": 695,
   "suggestedCreditLimit": 15000,
-  "currencyId": "one of: amex_mr, chase_ur, cap1, citi_ty, bilt, united, aa, delta, southwest, hyatt, marriott, hilton, cashback",
+  "currencyId": "one of: amex_mr, chase_ur, cap1, citi_ty, bilt, united, aa, delta, southwest, hyatt, marriott, hilton, avios, cashback",
   "benefits": [
     {
       "title": "$15 Monthly Uber Cash",
@@ -1077,12 +1945,19 @@ Return ONLY a valid JSON object (no markdown fences) with this exact structure:
       "category": "Rideshare",
       "instructions": "Short explanation of how to enroll and use this credit."
     }
+  ],
+  "earningRates": [
+    { "category": "Dining", "rate": "4x pts", "notes": "caps or exclusions" }
+  ],
+  "protections": [
+    { "type": "Rental Car Insurance", "coverageLevel": "Primary or Secondary", "maxAmount": "$75,000", "notes": "key requirements" }
   ]
 }
+Use current information from the issuer's official page if you can search. Include 3 to 7 earning rate categories and only protections this card really offers. Do not include expired promotional rates.
 Include all recurring statement credits and annual/semi-annual/quarterly/monthly dollar perks. Set frequency strictly to one of: "monthly", "quarterly", "semiannual", "annual". Set amount to the per-period dollar amount.`;
 
     try {
-      const rawText = await callGeminiPrompt(prompt);
+      const { text: rawText, grounded } = await callGeminiPromptEx(prompt, { grounded: true });
       const jsonMatch = rawText.match(/\{[\s\S]*\}/);
       if (!jsonMatch) throw new Error('Could not parse structured card data from AI response.');
 
@@ -1109,8 +1984,28 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
           instructions: b.instructions || '',
           claimedPeriods: {}
         })),
+        earningRates: (Array.isArray(parsed.earningRates) ? parsed.earningRates : [])
+          .filter(r => r && String(r.category || '').trim() && String(r.rate || '').trim())
+          .map((r, i) => ({
+            id: `rate_${Date.now()}_${i}`,
+            category: String(r.category).trim(),
+            rate: String(r.rate).trim(),
+            notes: String(r.notes || '').trim(),
+            ...stampSource(grounded)
+          })),
+        protections: (Array.isArray(parsed.protections) ? parsed.protections : [])
+          .filter(p => p && String(p.type || '').trim())
+          .map((p, i) => ({
+            id: `prot_${Date.now()}_${i}`,
+            type: String(p.type).trim(),
+            coverageLevel: String(p.coverageLevel || '').trim(),
+            maxAmount: String(p.maxAmount || '').trim(),
+            notes: String(p.notes || '').trim(),
+            ...stampSource(grounded)
+          })),
         offers: []
       };
+      pendingAiCard = normalizeCards([pendingAiCard])[0];
 
       document.getElementById('ai-prev-issuer').textContent = pendingAiCard.issuer;
       document.getElementById('ai-prev-name').textContent = pendingAiCard.name;
@@ -1773,6 +2668,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
         if (remoteData && Array.isArray(remoteData.cards)) {
           isRemoteUpdate = true;
           state.cards = normalizeCards(remoteData.cards);
+          mergeSnapshots(remoteData.snapshots);
           saveState(false);
           onStateUpdated();
           isRemoteUpdate = false;
@@ -1781,7 +2677,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
 
       const snap = await firebaseRef.once('value');
       if (!snap.exists() && state.cards.length > 0) {
-        await firebaseRef.set({ cards: state.cards, updatedAt: new Date().toISOString() });
+        await firebaseRef.set({ cards: state.cards, snapshots: state.snapshots, updatedAt: new Date().toISOString() });
       }
 
       const badge = document.getElementById('firebase-conn-badge');
@@ -1916,7 +2812,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
     });
 
     document.getElementById('btn-export-json')?.addEventListener('click', () => {
-      const payload = JSON.stringify({ app: 'PerkPulse', exportedAt: new Date().toISOString(), cards: state.cards }, null, 2);
+      const payload = JSON.stringify({ app: 'PerkPulse', exportedAt: new Date().toISOString(), cards: state.cards, snapshots: state.snapshots }, null, 2);
       const blob = new Blob([payload], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1939,6 +2835,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
           const cardsArr = Array.isArray(parsed) ? parsed : parsed.cards;
           if (!Array.isArray(cardsArr)) throw new Error('Invalid JSON');
           state.cards = normalizeCards(cardsArr);
+          if (!Array.isArray(parsed) && parsed.snapshots) mergeSnapshots(parsed.snapshots);
           state.selectedView = 'portfolio';
           saveState(false);
           onStateUpdated();
@@ -2099,6 +2996,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
 
     generateAppleTouchIcon();
     loadState();
+    saveState(false); // records this month's snapshot
     renderSharedChrome();
 
     const savedKey = localStorage.getItem(GEMINI_KEY_STORAGE) || '';
@@ -2158,6 +3056,37 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
     getProgram,
     getCardPointsValuation,
     getCardBenefitBreakdown,
-    getCardMaxAnnualCredits
+    getCardMaxAnnualCredits,
+    // ---- v3
+    NON_BONUS_CURRENCIES,
+    DUE_ALERT_DAYS,
+    getCardPointsMeta,
+    getRealisticCpp,
+    getOfferUsdValue,
+    isCapOffer,
+    formatOfferReward,
+    getPortfolioMaxAnnualCredits,
+    parseIsoLocal,
+    getTodayLocal,
+    daysBetweenLocal,
+    getCardDueDateInfo,
+    getEnhancedCardUtil,
+    getEnhancedPortfolioCreditSummary,
+    getPaydownToTarget,
+    formatUtilPct,
+    getActionItems,
+    getCardCoverage,
+    getPortfolioCoverage,
+    getDataQualityIssues,
+    applyDataFix,
+    computeSnapshotMetrics,
+    recordSnapshot,
+    getPortfolioPointsSeriesPoint,
+    backfillBenefitPeriods,
+    callGeminiPromptEx,
+    extractJsonArray,
+    aiFetchEarningRates,
+    aiFetchProtections,
+    aiFillAllGaps
   };
 })();
