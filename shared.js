@@ -1741,7 +1741,7 @@
     gemini:     { label: 'Gemini',     native: true, keyUrl: 'https://aistudio.google.com/apikey', models: [] },
     groq:       { label: 'Groq',       url: 'https://api.groq.com/openai/v1/chat/completions',
                   keyUrl: 'https://console.groq.com/keys', hint: 'gsk_...',
-                  models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'] },
+                  models: ['llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b'] },
     openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions',
                   keyUrl: 'https://openrouter.ai/settings/keys', hint: 'sk-or-...',
                   models: ['openrouter/free'] },
@@ -1794,14 +1794,39 @@
     return 'error';
   }
 
+  // Asks the provider which models this key can actually use (names change and access can differ per account).
+  const aiModelCache = {};
+  const NOT_CHAT_MODEL = /whisper|guard|orpheus|tts|embed|moderation|safeguard|transcri|speech|rerank|ocr|image|vision-preview/i;
+  async function discoverChatModels(id, cfg) {
+    if (aiModelCache[id]) return aiModelCache[id];
+    const def = AI_PROVIDERS[id];
+    const url = def.url.replace(/\/chat\/completions$/, '/models');
+    try {
+      const res = await fetch(url, { headers: { 'Authorization': `Bearer ${getAiKey(id, cfg)}` } });
+      if (!res.ok) return [];
+      const data = await res.json();
+      let list = (data.data || []).map(m => m.id).filter(m => m && !NOT_CHAT_MODEL.test(m));
+      if (id === 'openrouter') list = list.filter(m => /:free$/.test(m));
+      const pref = ['llama-3.3-70b', 'gpt-oss-120b', 'gpt-oss-20b', 'llama-3.1-8b', 'mistral-small', 'qwen', 'llama'];
+      const rank = (m) => { const k = pref.findIndex(p => m.includes(p)); return k < 0 ? 99 : k; };
+      list.sort((a, b) => rank(a) - rank(b));
+      aiModelCache[id] = list;
+      return list;
+    } catch (e) { return []; }
+  }
+
   // OpenAI-style chat completions (Groq, OpenRouter, Mistral). Tries each model until one answers.
   async function callOpenAiCompatible(id, promptText, cfg) {
     const def = AI_PROVIDERS[id];
     const key = getAiKey(id, cfg);
     const custom = String(cfg.models[id] || '').trim();
-    const models = custom ? [custom] : def.models;
-    let lastStatus = 0, lastBody = '';
-    for (const model of models) {
+    const tried = new Set();
+    let lastStatus = 0, lastBody = '', discovered = false;
+    let queue = custom ? [custom] : def.models.slice();
+    while (queue.length) {
+      const model = queue.shift();
+      if (tried.has(model)) continue;
+      tried.add(model);
       let res;
       try {
         res = await fetch(def.url, {
@@ -1826,11 +1851,22 @@
         lastStatus = res.status;
         try { lastBody = await res.text(); } catch (e) { lastBody = ''; }
       }
-      // Wrong or retired model name: try the next one. Anything else: stop here.
-      if (lastStatus !== 404 && lastStatus !== 400 && lastStatus !== 502) break;
+      const modelProblem = lastStatus === 404 || lastStatus === 400 || lastStatus === 502 ||
+        (lastStatus === 403 && /model/i.test(lastBody));
+      if (!modelProblem) break;
+      // Our preset names did not work for this key: ask the provider what it does allow (once).
+      if (!queue.length && !discovered && !custom) {
+        discovered = true;
+        const avail = await discoverChatModels(id, cfg);
+        queue = avail.filter(m => !tried.has(m)).slice(0, 3);
+        if (!avail.length) lastBody += ' (could not list your available models)';
+      }
     }
     const err = new Error(`${def.label} HTTP ${lastStatus}: ${String(lastBody).slice(0, 120)}`);
     err.kind = classifyAiError(null, lastStatus);
+    if ([400, 403, 404].includes(lastStatus) && /model/i.test(lastBody) && aiModelCache[id] && aiModelCache[id].length) {
+      err.message = `${def.label}: none of the models I tried are enabled for your key. Models it can use: ${aiModelCache[id].slice(0, 6).join(', ')}. Type one in the model box and save.`;
+    }
     throw err;
   }
 
@@ -1877,6 +1913,7 @@
         if (kind === 'quota' || kind === 'down') blockProvider(id);
         else if (kind === 'auth') blockProvider(id, AI_COOLDOWN_MAX_MS);
         else if (kind === 'network') blockProvider(id, 5 * 60 * 1000);
+        else blockProvider(id, 2 * 60 * 1000);
       }
     }
 
