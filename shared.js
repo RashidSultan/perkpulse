@@ -1744,12 +1744,9 @@
                   models: ['llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b'] },
     openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions',
                   keyUrl: 'https://openrouter.ai/settings/keys', hint: 'sk-or-...',
-                  models: ['openrouter/free'] },
-    mistral:    { label: 'Mistral',    url: 'https://api.mistral.ai/v1/chat/completions',
-                  keyUrl: 'https://console.mistral.ai/api-keys', hint: 'Mistral API key',
-                  models: ['mistral-small-latest'] }
+                  models: ['openrouter/free'] }
   };
-  const AI_DEFAULT_ORDER = ['gemini', 'groq', 'openrouter', 'mistral'];
+  const AI_DEFAULT_ORDER = ['gemini', 'groq', 'openrouter'];
   const AI_COOLDOWN_BASE_MS = 60 * 1000;
   const AI_COOLDOWN_MAX_MS = 30 * 60 * 1000;
   const aiBlock = {};      // id -> { until, strikes }
@@ -1815,7 +1812,7 @@
     } catch (e) { return []; }
   }
 
-  // OpenAI-style chat completions (Groq, OpenRouter, Mistral). Tries each model until one answers.
+  // OpenAI-style chat completions (Groq, OpenRouter). Tries each model until one answers.
   async function callOpenAiCompatible(id, promptText, cfg) {
     const def = AI_PROVIDERS[id];
     const key = getAiKey(id, cfg);
