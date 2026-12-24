@@ -937,7 +937,7 @@
 
               ${aiAuditOutput ? `
                 <div class="mt-3 pt-3 border-t border-slate-200">
-                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 mb-1">Gemini AI Deep Strategy Audit</div>
+                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 mb-1">AI Deep Strategy Audit</div>
                   <div class="text-xs sm:text-sm text-slate-800 whitespace-pre-line leading-relaxed bg-white p-4 rounded-xl border border-indigo-100">${PP.escapeHtml(aiAuditOutput)}</div>
                 </div>
               ` : ''}
@@ -1002,7 +1002,7 @@
             aiAuditOutput = await PP.callGeminiPrompt(prompt);
             PP.showToast('AI portfolio audit complete!');
           } catch (err) {
-            PP.showToast(err.message === 'NO_API_KEY' ? 'Add your Gemini API key in API & Sync first.' : `AI Audit error: ${err.message}`, 'error');
+            PP.showToast(err.message === 'NO_API_KEY' ? 'Add an AI key (Gemini or a backup provider) in API & Sync first.' : `AI Audit error: ${err.message}`, 'error');
           } finally {
             aiAuditLoading = false;
             renderAnalyticsDashboard();

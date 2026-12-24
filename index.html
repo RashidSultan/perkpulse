@@ -186,7 +186,7 @@
       <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
         <div>
           <h2 id="modal-offer-title" class="text-lg font-bold">Add Merchant Offer</h2>
-          <p class="text-xs text-slate-300">Paste Amex/Chase/Citi Offer text to auto-fill with Gemini AI</p>
+          <p class="text-xs text-slate-300">Paste Amex/Chase/Citi Offer text to auto-fill with AI</p>
         </div>
         <button type="button" data-close-modal="modal-offer" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800">&#10005;</button>
       </div>
@@ -199,7 +199,7 @@
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-900">AI Offer Paste-to-Parse</span>
             <button type="button" id="btn-parse-offer-ai" class="px-3 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700">
-              <span id="offer-ai-btn-label">Parse Offer with Gemini</span>
+              <span id="offer-ai-btn-label">Parse Offer with AI</span>
             </button>
           </div>
           <textarea id="offer-raw-text" rows="2" placeholder="Paste raw offer text (e.g. 'Spend $100 or more at Best Buy, get $15 back. Expires 12/31/2026')..." class="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white text-xs"></textarea>
@@ -352,7 +352,7 @@
         <div data-extras-panel="rates" class="hidden space-y-4">
           <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div class="text-xs text-indigo-950">
-              <strong class="block">Auto-Pull Typical Earning Rates with Gemini AI</strong>
+              <strong class="block">Auto-Pull Typical Earning Rates with AI</strong>
               <span class="text-[11px] text-indigo-800">Saves you typing — review, edit, or add custom rotating/choice categories below.</span>
             </div>
             <button type="button" id="btn-ai-fetch-rates" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shrink-0">
@@ -393,7 +393,7 @@
         <div data-extras-panel="protections" class="hidden space-y-4">
           <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div class="text-xs text-emerald-950">
-              <strong class="block">Auto-Pull Insurance &amp; Purchase Protections with Gemini AI</strong>
+              <strong class="block">Auto-Pull Insurance &amp; Purchase Protections with AI</strong>
               <span class="text-[11px] text-emerald-800">Rental car coverage, extended warranty, return protection, cell phone coverage &amp; more.</span>
             </div>
             <button type="button" id="btn-ai-fetch-prots" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 shrink-0">
@@ -487,7 +487,7 @@
             <div class="flex items-center gap-2 ml-auto">
               <button type="button" id="btn-advisor-clear" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">Clear</button>
               <button type="button" id="btn-advisor-ask" class="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">
-                <span id="advisor-ask-label">Ask Gemini AI</span>
+                <span id="advisor-ask-label">Ask AI</span>
               </button>
             </div>
           </div>
@@ -1335,7 +1335,7 @@
                     ${aiJobs === 0 ? 'All cards have rates & protections' : `&#10024; Fill ${aiJobs} missing rate / protection list${aiJobs === 1 ? '' : 's'} with AI`}
                   </button>
                   <p id="ac-ai-fill-status" class="text-[11px] font-semibold text-slate-500"></p>
-                  <p class="text-[11px] text-slate-400">Uses live web search when your Gemini model allows it. AI-added items are tagged with their source and date so you can verify them.</p>
+                  <p class="text-[11px] text-slate-400">Uses live web search when Gemini is available (other providers answer from memory). AI-added items are tagged with their source and date so you can verify them.</p>
                 </div>
               </aside>
             </div>
@@ -1398,20 +1398,27 @@
         });
 
         document.getElementById('btn-ac-ai-fill')?.addEventListener('click', async () => {
-          if (!confirm(`This makes up to ${aiJobs} Gemini request${aiJobs === 1 ? '' : 's'} (one per missing list) and may take a minute. Continue?`)) return;
+          if (!confirm(`This makes up to ${aiJobs} AI request${aiJobs === 1 ? '' : 's'} (one per missing list) and may take a minute. Continue?`)) return;
           const btn = document.getElementById('btn-ac-ai-fill');
           const status = document.getElementById('ac-ai-fill-status');
           btn.disabled = true;
           try {
             const res = await PP.aiFillAllGaps((r, job) => {
-              if (job && status) status.textContent = `Working on ${job.card.name} (${job.kind === 'rates' ? 'rates' : 'protections'}), ${r.done + 1} of ${r.total}...`;
+              if (status) {
+                if (r.note) status.textContent = r.note;
+                else if (job) status.textContent = `Working on ${job.card.name} (${job.kind === 'rates' ? 'rates' : 'protections'}), ${r.done + 1} of ${r.total}...`;
+              }
             });
             renderWalletPage();
             const how = res.grounded ? 'Used live web search.' : 'No live search was available, so it used AI memory. Please verify.';
-            PP.showToast(`Added ${res.added} item${res.added === 1 ? '' : 's'}. ${how}${res.failed.length ? ` ${res.failed.length} request(s) failed.` : ''}`, res.failed.length ? 'info' : 'success');
+            if (res.quotaHit) {
+              PP.showToast(`Stopped early: every AI provider hit its free limit after ${res.done} of ${res.total}. Added ${res.added} item${res.added === 1 ? '' : 's'}. Run it again later (or add another free provider in API & Sync) and it will pick up the rest.`, 'info');
+            } else {
+              PP.showToast(`Added ${res.added} item${res.added === 1 ? '' : 's'}. ${how}${res.failed.length ? ` ${res.failed.length} request(s) failed.` : ''}`, res.failed.length ? 'info' : 'success');
+            }
           } catch (err) {
-            if (status) status.textContent = err.message === 'NO_API_KEY' ? 'Add your Gemini API key in API & Sync first.' : `Error: ${err.message}`;
-            PP.showToast(err.message === 'NO_API_KEY' ? 'Add Gemini API key first.' : 'AI fill failed.', 'error');
+            if (status) status.textContent = err.message === 'NO_API_KEY' ? 'Add an AI key (Gemini or a backup provider) in API & Sync first.' : `Error: ${err.message}`;
+            PP.showToast(err.message === 'NO_API_KEY' ? 'Add an AI key first.' : 'AI fill failed.', 'error');
             btn.disabled = false;
           }
         });
@@ -1529,7 +1536,7 @@
           container.innerHTML = `
             <div class="bg-white rounded-3xl border border-slate-200 p-10 text-center max-w-xl mx-auto space-y-4">
               <h2 class="text-xl font-extrabold text-slate-900">Your PerkPulse Wallet is Empty</h2>
-              <p class="text-sm text-slate-500">Add a credit card using Gemini AI lookup or manual entry to start tracking statement credits, credit limits, and balance transfers.</p>
+              <p class="text-sm text-slate-500">Add a credit card using AI lookup or manual entry to start tracking statement credits, credit limits, and balance transfers.</p>
               <button type="button" id="btn-empty-add-card" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700">+ Add Your First Card</button>
             </div>
           `;
@@ -2706,12 +2713,12 @@ ${rawText}`;
           } catch (err) {
             fbEl.className = 'block text-[11px] font-bold text-rose-700';
             fbEl.textContent = err.message === 'NO_API_KEY'
-              ? 'Add your Gemini API key in API & Sync first.'
+              ? 'Add an AI key (Gemini or a backup provider) in API & Sync first.'
               : `Parse error: ${err.message}`;
-            PP.showToast(err.message === 'NO_API_KEY' ? 'Add Gemini API key first.' : 'Could not parse offer.', 'error');
+            PP.showToast(err.message === 'NO_API_KEY' ? 'Add an AI key first.' : 'Could not parse offer.', 'error');
           } finally {
             btnEl.disabled = false;
-            lblEl.textContent = 'Parse Offer with Gemini';
+            lblEl.textContent = 'Parse Offer with AI';
           }
         });
 
@@ -2859,9 +2866,9 @@ ${rawText}`;
           } catch (err) {
             fb.className = 'text-[11px] font-bold text-rose-700';
             fb.textContent = err.message === 'NO_API_KEY'
-              ? 'Add your Gemini API key in API & Sync first.'
+              ? 'Add an AI key (Gemini or a backup provider) in API & Sync first.'
               : `Could not auto-fetch rates: ${err.message}`;
-            PP.showToast(err.message === 'NO_API_KEY' ? 'Add Gemini API key first.' : 'AI fetch failed.', 'error');
+            PP.showToast(err.message === 'NO_API_KEY' ? 'Add an AI key first.' : 'AI fetch failed.', 'error');
           } finally {
             btn.disabled = false;
             btn.textContent = 'Auto-Fetch Rates';
@@ -2922,9 +2929,9 @@ ${rawText}`;
           } catch (err) {
             fb.className = 'text-[11px] font-bold text-rose-700';
             fb.textContent = err.message === 'NO_API_KEY'
-              ? 'Add your Gemini API key in API & Sync first.'
+              ? 'Add an AI key (Gemini or a backup provider) in API & Sync first.'
               : `Could not auto-fetch protections: ${err.message}`;
-            PP.showToast(err.message === 'NO_API_KEY' ? 'Add Gemini API key first.' : 'AI fetch failed.', 'error');
+            PP.showToast(err.message === 'NO_API_KEY' ? 'Add an AI key first.' : 'AI fetch failed.', 'error');
           } finally {
             btn.disabled = false;
             btn.textContent = 'Auto-Fetch Protections';
@@ -3021,12 +3028,12 @@ ${question}`;
           } catch (err) {
             statusEl.className = 'text-xs font-bold text-rose-700';
             statusEl.textContent = err.message === 'NO_API_KEY'
-              ? 'Add your Gemini API key in API & Sync first.'
+              ? 'Add an AI key (Gemini or a backup provider) in API & Sync first.'
               : `Error: ${err.message}`;
-            PP.showToast(err.message === 'NO_API_KEY' ? 'Add Gemini API key first.' : 'AI Advisor error.', 'error');
+            PP.showToast(err.message === 'NO_API_KEY' ? 'Add an AI key first.' : 'AI Advisor error.', 'error');
           } finally {
             btnEl.disabled = false;
-            lblEl.textContent = 'Ask Gemini AI';
+            lblEl.textContent = 'Ask AI';
           }
         });
       }

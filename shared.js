@@ -1666,6 +1666,9 @@
   // -------------------------------------------------------------------------
   // 6. GEMINI API CALLER & BALANCE TRANSFER PARSER
   // -------------------------------------------------------------------------
+  const GROUNDING_COOLDOWN_MS = 10 * 60 * 1000;
+  let groundingBlockedUntil = 0;
+
   // Returns { text, grounded }. With opts.grounded the call asks Gemini to use Google Search so
   // benefit details are current instead of recalled from training data; falls back gracefully.
   async function callGeminiPromptEx(promptText, opts = {}) {
@@ -1688,21 +1691,36 @@
     let res = null;
     let lastErrBody = '';
     let grounded = false;
+    let sawQuota = false;
+    const groundingAllowed = opts.grounded && Date.now() >= groundingBlockedUntil;
+
     for (const modelName of modelsToTry) {
-      if (opts.grounded) {
+      // 1) Try live Google Search first, but never let a grounding-only limit block the plain request.
+      if (groundingAllowed && Date.now() >= groundingBlockedUntil) {
         res = await post(modelName, true);
         if (res.ok) { grounded = true; break; }
         lastErrBody = await res.text();
-        if (res.status === 404 || res.status === 429) continue;
+        if (res.status === 429) sawQuota = true;
+        // Search grounding has its own (often tighter) quota or is unsupported on this plan or model.
+        // Pause grounding for a while so the next calls go straight to the plain request.
+        if ([429, 400, 403].includes(res.status)) groundingBlockedUntil = Date.now() + GROUNDING_COOLDOWN_MS;
       }
+      // 2) Plain request (this is what worked before live search was added)
       res = await post(modelName, false);
       if (res.ok) break;
       lastErrBody = await res.text();
+      if (res.status === 429) sawQuota = true;
       if (res.status !== 404 && res.status !== 429) break;
     }
 
     if (!res || !res.ok) {
-      throw new Error(`Gemini API HTTP ${res ? res.status : 'ERR'}: ${lastErrBody.slice(0, 140)}`);
+      const status = res ? res.status : 'ERR';
+      if (status === 429 || sawQuota) {
+        const err = new Error('Gemini quota reached (HTTP 429). Your free-tier limit for these models is used up for now. Wait a minute and try again, or check your plan and billing in Google AI Studio.');
+        err.code = 'QUOTA';
+        throw err;
+      }
+      throw new Error(`Gemini API HTTP ${status}: ${lastErrBody.slice(0, 140)}`);
     }
 
     const data = await res.json();
@@ -1711,7 +1729,195 @@
   }
 
   async function callGeminiPrompt(promptText, opts = {}) {
-    return (await callGeminiPromptEx(promptText, opts)).text;
+    // Name kept for older callers: this now goes through the multi-provider fallback chain.
+    return (await callAI(promptText, opts)).text;
+  }
+
+  // -------------------------------------------------------------------------
+  // 6b. MULTI-PROVIDER AI FALLBACK (Gemini first, then other free tiers)
+  // -------------------------------------------------------------------------
+  const AI_CFG_STORAGE = 'perkpulse_ai_providers';
+  const AI_PROVIDERS = {
+    gemini:     { label: 'Gemini',     native: true, keyUrl: 'https://aistudio.google.com/apikey', models: [] },
+    groq:       { label: 'Groq',       url: 'https://api.groq.com/openai/v1/chat/completions',
+                  keyUrl: 'https://console.groq.com/keys', hint: 'gsk_...',
+                  models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'] },
+    openrouter: { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions',
+                  keyUrl: 'https://openrouter.ai/settings/keys', hint: 'sk-or-...',
+                  models: ['openrouter/free'] },
+    mistral:    { label: 'Mistral',    url: 'https://api.mistral.ai/v1/chat/completions',
+                  keyUrl: 'https://console.mistral.ai/api-keys', hint: 'Mistral API key',
+                  models: ['mistral-small-latest'] }
+  };
+  const AI_DEFAULT_ORDER = ['gemini', 'groq', 'openrouter', 'mistral'];
+  const AI_COOLDOWN_BASE_MS = 60 * 1000;
+  const AI_COOLDOWN_MAX_MS = 30 * 60 * 1000;
+  const aiBlock = {};      // id -> { until, strikes }
+  let lastAiProvider = '';
+
+  function loadAiConfig() {
+    let cfg = {};
+    try { cfg = JSON.parse(localStorage.getItem(AI_CFG_STORAGE) || '{}') || {}; } catch (e) { cfg = {}; }
+    const order = Array.isArray(cfg.order) ? cfg.order.filter(id => AI_PROVIDERS[id]) : [];
+    AI_DEFAULT_ORDER.forEach(id => { if (!order.includes(id)) order.push(id); });
+    return { order, keys: cfg.keys || {}, models: cfg.models || {} };
+  }
+  function saveAiConfig(cfg) {
+    try { localStorage.setItem(AI_CFG_STORAGE, JSON.stringify(cfg)); } catch (e) { /* ignore */ }
+  }
+  function getAiKey(id, cfg) {
+    if (id === 'gemini') return (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim();
+    return String((cfg || loadAiConfig()).keys[id] || '').trim();
+  }
+  function getAiProviderStatus() {
+    const cfg = loadAiConfig();
+    const now = Date.now();
+    return cfg.order.map(id => ({
+      id, label: AI_PROVIDERS[id].label, hasKey: Boolean(getAiKey(id, cfg)),
+      cooldownSec: aiBlock[id] && aiBlock[id].until > now ? Math.ceil((aiBlock[id].until - now) / 1000) : 0
+    }));
+  }
+  function blockProvider(id, ms) {
+    const prev = aiBlock[id] || { strikes: 0 };
+    const strikes = prev.strikes + 1;
+    const wait = ms || Math.min(AI_COOLDOWN_MAX_MS, AI_COOLDOWN_BASE_MS * Math.pow(2, strikes - 1));
+    aiBlock[id] = { until: Date.now() + wait, strikes };
+  }
+  function clearAiCooldowns() { Object.keys(aiBlock).forEach(k => delete aiBlock[k]); }
+
+  function classifyAiError(err, status) {
+    if (err && err.code === 'QUOTA') return 'quota';
+    if (status === 429 || status === 402) return 'quota';
+    if (status === 401 || status === 403) return 'auth';
+    if (status >= 500 || status === 408) return 'down';
+    if (err && err.name === 'TypeError') return 'network';
+    return 'error';
+  }
+
+  // OpenAI-style chat completions (Groq, OpenRouter, Mistral). Tries each model until one answers.
+  async function callOpenAiCompatible(id, promptText, cfg) {
+    const def = AI_PROVIDERS[id];
+    const key = getAiKey(id, cfg);
+    const custom = String(cfg.models[id] || '').trim();
+    const models = custom ? [custom] : def.models;
+    let lastStatus = 0, lastBody = '';
+    for (const model of models) {
+      let res;
+      try {
+        res = await fetch(def.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+          body: JSON.stringify({ model, messages: [{ role: 'user', content: promptText }], temperature: 0.2 })
+        });
+      } catch (e) {
+        const err = new Error(`${def.label}: could not connect (offline, or the browser blocked the call).`);
+        err.kind = 'network';
+        throw err;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.error) { lastStatus = Number(data.error.code) || 500; lastBody = JSON.stringify(data.error); }
+        else {
+          const text = String(data?.choices?.[0]?.message?.content || '').trim();
+          if (text) return { text, model };
+          lastStatus = 502; lastBody = 'empty response';
+        }
+      } else {
+        lastStatus = res.status;
+        try { lastBody = await res.text(); } catch (e) { lastBody = ''; }
+      }
+      // Wrong or retired model name: try the next one. Anything else: stop here.
+      if (lastStatus !== 404 && lastStatus !== 400 && lastStatus !== 502) break;
+    }
+    const err = new Error(`${def.label} HTTP ${lastStatus}: ${String(lastBody).slice(0, 120)}`);
+    err.kind = classifyAiError(null, lastStatus);
+    throw err;
+  }
+
+  // Tries providers in your saved order. Returns { text, grounded, provider }.
+  // Only Gemini can use live Google Search, so answers from the others are marked "from memory".
+  async function callAI(promptText, opts = {}) {
+    const cfg = loadAiConfig();
+    const configured = cfg.order.filter(id => getAiKey(id, cfg));
+    if (!configured.length) throw new Error('NO_API_KEY');
+
+    const tried = [];
+    let soonest = Infinity;
+    for (const id of configured) {
+      const blk = aiBlock[id];
+      if (blk && blk.until > Date.now()) {
+        tried.push({ id, kind: 'cooldown' });
+        soonest = Math.min(soonest, blk.until - Date.now());
+        continue;
+      }
+      try {
+        let out;
+        if (id === 'gemini') {
+          out = await callGeminiPromptEx(promptText, opts);
+          out = { text: out.text, grounded: out.grounded };
+        } else {
+          const p = opts.grounded
+            ? promptText + '\n\n(You cannot browse the web. Use only details you are confident about for this exact card and leave out anything uncertain.)'
+            : promptText;
+          const r = await callOpenAiCompatible(id, p, cfg);
+          out = { text: r.text, grounded: false };
+        }
+        if (!String(out.text || '').trim()) { const e = new Error(`${AI_PROVIDERS[id].label}: empty answer`); e.kind = 'error'; throw e; }
+        if (aiBlock[id]) aiBlock[id].strikes = 0;
+        lastAiProvider = id;
+        if (tried.some(t => t.kind !== 'cooldown')) {
+          const first = AI_PROVIDERS[tried.find(t => t.kind !== 'cooldown').id].label;
+          showToast(`${first} unavailable, answered by ${AI_PROVIDERS[id].label}.`, 'info');
+        }
+        return { text: out.text, grounded: out.grounded, provider: id };
+      } catch (err) {
+        if (err.message === 'NO_API_KEY') { tried.push({ id, kind: 'auth' }); continue; }
+        const kind = err.kind || classifyAiError(err, 0);
+        tried.push({ id, kind, msg: err.message });
+        if (kind === 'quota' || kind === 'down') blockProvider(id);
+        else if (kind === 'auth') blockProvider(id, AI_COOLDOWN_MAX_MS);
+        else if (kind === 'network') blockProvider(id, 5 * 60 * 1000);
+      }
+    }
+
+    const allQuota = tried.every(t => t.kind === 'quota' || t.kind === 'cooldown');
+    const names = (k) => tried.filter(t => k.includes(t.kind)).map(t => AI_PROVIDERS[t.id].label).join(', ');
+    const parts = [];
+    if (names(['quota', 'cooldown'])) parts.push(`${names(['quota', 'cooldown'])}: free limit reached`);
+    if (names(['auth'])) parts.push(`${names(['auth'])}: key rejected`);
+    if (names(['network'])) parts.push(`${names(['network'])}: blocked by the browser or offline`);
+    if (names(['down', 'error'])) parts.push(`${names(['down', 'error'])}: service error`);
+    let e;
+    if (allQuota) {
+      e = new Error(`All your AI providers are at their free limit right now (${configured.map(i => AI_PROVIDERS[i].label).join(', ')}). Wait a few minutes and try again, or add another free provider in API & Sync.`);
+      e.code = 'QUOTA';
+      e.retryInMs = Number.isFinite(soonest) ? soonest : AI_COOLDOWN_BASE_MS;
+    } else {
+      e = new Error(`AI request failed. ${parts.join('; ')}.`);
+      e.code = tried.some(t => t.kind === 'quota' || t.kind === 'cooldown') ? 'QUOTA' : 'FAILED';
+      e.retryInMs = Number.isFinite(soonest) ? soonest : AI_COOLDOWN_BASE_MS;
+    }
+    throw e;
+  }
+
+  // Settings-screen helper: one tiny request to a single provider.
+  async function testAiProvider(id) {
+    const cfg = loadAiConfig();
+    if (!getAiKey(id, cfg)) return { ok: false, message: 'No key saved.' };
+    try {
+      if (id === 'gemini') {
+        const r = await callGeminiPromptEx('Reply with the single word OK.', {});
+        return { ok: Boolean(r.text), message: 'Working.' };
+      }
+      const r = await callOpenAiCompatible(id, 'Reply with the single word OK.', cfg);
+      return { ok: true, message: `Working (${r.model}).` };
+    } catch (err) {
+      const msg = err.code === 'QUOTA' ? 'Key works but the free limit is used up right now.'
+        : err.kind === 'network' ? 'Could not connect. Either you are offline or this provider blocks calls from a web page (CORS).'
+        : err.kind === 'auth' ? 'Key was rejected. Re-copy it from the provider.'
+        : err.message;
+      return { ok: false, message: msg };
+    }
   }
 
   function extractJsonArray(resp) {
@@ -1734,7 +1940,7 @@ Do NOT include promotional rates whose end date has already passed.
 Return ONLY a valid JSON array (no markdown fences) where each item has:
 {"category": "Short category name (e.g. Dining, Groceries, Travel, Everything Else)", "rate": "Short rate (e.g. 4x pts or 3% cash back)", "notes": "Any annual/quarterly caps, portal requirements, or exclusions"}
 Keep it concise (3 to 7 main categories). If you are unsure about this exact card, include only well-established rates.`;
-    const { text, grounded } = await callGeminiPromptEx(prompt, { grounded: true });
+    const { text, grounded } = await callAI(prompt, { grounded: true });
     const arr = extractJsonArray(text);
     if (!Array.isArray(card.earningRates)) card.earningRates = [];
     const existing = new Set(card.earningRates.map(r => String(r.category || '').toLowerCase()));
@@ -1759,7 +1965,7 @@ List the key purchase, travel, rental car, warranty, return, and cell phone prot
 Return ONLY a valid JSON array (no markdown fences) where each item has:
 {"type": "Benefit name (e.g. Rental Car Insurance, Extended Warranty, Return Protection, Purchase Protection, Cell Phone Protection, Trip Delay Reimbursement, No Foreign Transaction Fee)", "coverageLevel": "Short qualifier (e.g. Primary, Secondary, +1 Year, 90 Days, or empty string)", "maxAmount": "Limit/cap (e.g. $75,000, $10,000/claim, $300/item, or empty string)", "notes": "Important requirements or exclusions"}
 Only include benefits this card actually offers. If the card has none, return an empty array [].`;
-    const { text, grounded } = await callGeminiPromptEx(prompt, { grounded: true });
+    const { text, grounded } = await callAI(prompt, { grounded: true });
     const arr = extractJsonArray(text);
     if (!Array.isArray(card.protections)) card.protections = [];
     const existing = new Set(card.protections.map(p => String(p.type || '').toLowerCase()));
@@ -1782,26 +1988,50 @@ Only include benefits this card actually offers. If the card has none, return an
   }
 
   // One click: fill every missing earning-rate / protection list across the wallet.
+  const BULK_DELAY_MS = 4500; // stays under typical free-tier requests-per-minute limits
+
   async function aiFillAllGaps(onProgress) {
     const todo = [];
     for (const card of state.cards) {
       if (!(card.earningRates || []).length) todo.push({ card, kind: 'rates' });
       if (!(card.protections || []).length) todo.push({ card, kind: 'prots' });
     }
-    const result = { total: todo.length, done: 0, added: 0, failed: [], grounded: false };
+    const result = { total: todo.length, done: 0, added: 0, failed: [], grounded: false, quotaHit: false, note: '' };
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const runJob = (job) => job.kind === 'rates' ? aiFetchEarningRates(job.card) : aiFetchProtections(job.card);
+
     for (const job of todo) {
+      result.note = '';
       if (onProgress) onProgress(result, job);
       try {
-        const r = job.kind === 'rates' ? await aiFetchEarningRates(job.card) : await aiFetchProtections(job.card);
+        let r;
+        try {
+          r = await runJob(job);
+        } catch (err) {
+          if (err.code !== 'QUOTA') throw err;
+          // Free-tier requests-per-minute limit: wait once and retry before giving up
+          const waitMs = Math.min(90000, Math.max(30000, err.retryInMs || 0));
+          result.note = `Rate limit hit on every provider. Waiting ${Math.round(waitMs / 1000)} seconds, then retrying...`;
+          if (onProgress) onProgress(result, job);
+          await sleep(waitMs);
+          result.note = '';
+          r = await runJob(job);
+        }
         result.added += r.added;
         if (r.grounded) result.grounded = true;
         saveState(false);
       } catch (err) {
         if (err.message === 'NO_API_KEY') throw err;
+        if (err.code === 'QUOTA' || err.code === 'FAILED') {
+          result.quotaHit = err.code === 'QUOTA';
+          if (err.code === 'FAILED') result.aiDown = true;
+          result.failed.push(err.message);
+          break; // no point burning the remaining requests
+        }
         result.failed.push(`${job.card.name} (${job.kind === 'rates' ? 'rates' : 'protections'}): ${err.message}`);
       }
       result.done++;
-      await new Promise(r => setTimeout(r, 700));
+      await sleep(BULK_DELAY_MS);
     }
     if (onProgress) onProgress(result, null);
     return result;
@@ -1904,12 +2134,12 @@ ${rawText}`;
     } catch (err) {
       if (fbEl) {
         fbEl.className = 'text-[11px] font-bold text-rose-700';
-        fbEl.textContent = err.message === 'NO_API_KEY' ? 'Add your Gemini API key in API & Sync first.' : `Parse error: ${err.message}`;
+        fbEl.textContent = err.message === 'NO_API_KEY' ? 'Add an AI key (Gemini or a backup provider) in API & Sync first.' : `Parse error: ${err.message}`;
       }
-      showToast(err.message === 'NO_API_KEY' ? 'Add Gemini API key in API & Sync first.' : 'Could not parse offer terms.', 'error');
+      showToast(err.message === 'NO_API_KEY' ? 'Add an AI key in API & Sync first.' : 'Could not parse offer terms.', 'error');
     } finally {
       if (btnEl) btnEl.disabled = false;
-      if (labelEl) labelEl.textContent = 'Parse Offer with Gemini';
+      if (labelEl) labelEl.textContent = 'Parse Offer with AI';
     }
   }
 
@@ -1957,7 +2187,7 @@ Use current information from the issuer's official page if you can search. Inclu
 Include all recurring statement credits and annual/semi-annual/quarterly/monthly dollar perks. Set frequency strictly to one of: "monthly", "quarterly", "semiannual", "annual". Set amount to the per-period dollar amount.`;
 
     try {
-      const { text: rawText, grounded } = await callGeminiPromptEx(prompt, { grounded: true });
+      const { text: rawText, grounded } = await callAI(prompt, { grounded: true });
       const jsonMatch = rawText.match(/\{[\s\S]*\}/);
       if (!jsonMatch) throw new Error('Could not parse structured card data from AI response.');
 
@@ -2032,7 +2262,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
     } catch (err) {
       if (err.message === 'NO_API_KEY') {
         feedbackEl.className = 'p-3.5 rounded-xl text-xs bg-amber-50 border border-amber-200 text-amber-900';
-        feedbackEl.innerHTML = '<strong>API Key Needed:</strong> Click <strong>API &amp; Sync</strong> in the top header and paste your Gemini API key first—or switch to <strong>Manual Entry</strong>.';
+        feedbackEl.innerHTML = '<strong>API Key Needed:</strong> Click <strong>API &amp; Sync</strong> in the top header and paste an AI key (Gemini or a free backup provider) first—or switch to <strong>Manual Entry</strong>.';
       } else {
         feedbackEl.className = 'p-3.5 rounded-xl text-xs bg-rose-50 border border-rose-200 text-rose-800';
         feedbackEl.textContent = `Lookup error: ${err.message}`;
@@ -2160,6 +2390,20 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
 
               <hr class="border-slate-200" />
 
+              <div class="space-y-3" id="ai-fallback-section">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-900">1b. Backup AI providers (free tiers)</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">If the first provider hits its free limit, the app tries the next one automatically. Only Gemini can search the web live; answers from the others come from the model&rsquo;s memory and are labelled that way. Keys stay in this browser only and are never synced.</p>
+                </div>
+                <div id="ai-fallback-rows" class="space-y-2"></div>
+                <div class="flex items-center justify-between pt-1">
+                  <span id="ai-fallback-status" class="text-xs font-semibold text-slate-500"></span>
+                  <button type="button" id="btn-save-ai-fallback" class="px-4 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700">Save backup keys</button>
+                </div>
+              </div>
+
+              <hr class="border-slate-200" />
+
               <div class="space-y-3">
                 <div class="flex items-center justify-between">
                   <h3 class="text-sm font-bold text-slate-900">2. Automatic iPhone &harr; Mac Sync (Firebase)</h3>
@@ -2244,7 +2488,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
             <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
               <div>
                 <h2 class="text-lg font-bold">Add Credit Card to Wallet</h2>
-                <p class="text-xs text-slate-300">Fetch perks with Gemini AI, set Total Credit Limit &amp; parse Balance Transfers</p>
+                <p class="text-xs text-slate-300">Fetch perks with AI, set Total Credit Limit &amp; parse Balance Transfers</p>
               </div>
               <button type="button" data-close-modal="modal-add-card" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800">&#10005;</button>
             </div>
@@ -2302,7 +2546,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                   <div class="flex items-center justify-between gap-2">
                     <span class="text-xs font-extrabold uppercase tracking-wider text-sky-900">Balance Transfer Offer &amp; Active Usage (Optional)</span>
                     <button type="button" id="btn-parse-ai-bt" class="px-3 py-1 rounded-lg text-xs font-bold bg-sky-700 text-white hover:bg-sky-800">
-                      <span id="ai-bt-btn-label">Parse Offer with Gemini</span>
+                      <span id="ai-bt-btn-label">Parse Offer with AI</span>
                     </button>
                   </div>
                   <textarea id="ai-bt-raw-text" rows="2" placeholder="Paste email or mailer promotional terms..." class="w-full px-3 py-2 rounded-xl border border-sky-200 bg-white text-xs"></textarea>
@@ -2399,7 +2643,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-extrabold uppercase tracking-wider text-sky-900">Balance Transfer Offer &amp; Active Usage (Optional)</span>
                   <button type="button" id="btn-parse-man-bt" class="px-3 py-1 rounded-lg text-xs font-bold bg-sky-700 text-white hover:bg-sky-800">
-                    <span id="man-bt-btn-label">Parse Offer with Gemini</span>
+                    <span id="man-bt-btn-label">Parse Offer with AI</span>
                   </button>
                 </div>
                 <textarea id="man-bt-raw-text" rows="2" placeholder="Paste email or mailer promotional terms..." class="w-full px-3 py-2 rounded-xl border border-sky-200 bg-white text-xs"></textarea>
@@ -2505,7 +2749,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-extrabold uppercase tracking-wider text-sky-900">Balance Transfer Offer &amp; Active Usage</span>
                   <button type="button" id="btn-parse-edit-bt" class="px-3 py-1 rounded-lg text-xs font-bold bg-sky-700 text-white hover:bg-sky-800">
-                    <span id="edit-bt-btn-label">Parse Offer with Gemini</span>
+                    <span id="edit-bt-btn-label">Parse Offer with AI</span>
                   </button>
                 </div>
                 <textarea id="edit-bt-raw-text" rows="2" placeholder="Paste raw email or mailer promotional terms..." class="w-full px-3 py-2 rounded-xl border border-sky-200 bg-white text-xs"></textarea>
@@ -2613,6 +2857,42 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
     document.getElementById('edit-card-color').value = card.color || 'from-blue-900 to-slate-900';
     populateBalanceTransferForm('edit', card.balanceTransfer);
     openModal('modal-edit-card');
+  }
+
+  function renderAiFallbackRows() {
+    const host = document.getElementById('ai-fallback-rows');
+    if (!host) return;
+    const cfg = loadAiConfig();
+    host.innerHTML = cfg.order.map((id, idx) => {
+      const def = AI_PROVIDERS[id];
+      const has = Boolean(getAiKey(id, cfg));
+      const keyField = id === 'gemini'
+        ? `<div class="text-[11px] text-slate-500 flex-1">Uses the Gemini key above.</div>`
+        : `<input type="password" data-ai-key="${id}" value="${escapeHtml(cfg.keys[id] || '')}" placeholder="${escapeHtml(def.hint || 'API key')}" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono-num" />`;
+      const modelField = id === 'gemini' ? '' :
+        `<input type="text" data-ai-model="${id}" value="${escapeHtml(cfg.models[id] || '')}" placeholder="model (optional: ${escapeHtml(def.models[0])})" class="w-full mt-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-mono-num text-slate-600" />`;
+      return `
+        <div class="p-2.5 rounded-xl border border-slate-200 bg-slate-50/60">
+          <div class="flex items-center gap-2">
+            <span class="w-5 text-center text-[11px] font-bold text-slate-400">${idx + 1}</span>
+            <span class="w-24 shrink-0 text-xs font-bold text-slate-800">${escapeHtml(def.label)}</span>
+            ${keyField}
+            <button type="button" data-ai-move="${id}:up" class="px-1.5 py-1 rounded-md border border-slate-200 text-[11px] text-slate-500" title="Try earlier">&uarr;</button>
+            <button type="button" data-ai-move="${id}:down" class="px-1.5 py-1 rounded-md border border-slate-200 text-[11px] text-slate-500" title="Try later">&darr;</button>
+            <button type="button" data-ai-test="${id}" ${has || id !== 'gemini' ? '' : 'disabled'} class="px-2 py-1 rounded-md border border-indigo-200 text-[11px] font-semibold text-indigo-700">Test</button>
+          </div>
+          <div class="flex items-center justify-between mt-1 pl-7">
+            <span data-ai-result="${id}" class="text-[11px] font-semibold ${has ? 'text-emerald-700' : 'text-slate-400'}">${has ? 'Key saved' : 'No key'}</span>
+            <a href="${def.keyUrl}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-indigo-600 underline">Get free key &rarr;</a>
+          </div>
+          ${modelField}
+        </div>`;
+    }).join('');
+    const status = document.getElementById('ai-fallback-status');
+    if (status) {
+      const n = cfg.order.filter(id => getAiKey(id, cfg)).length;
+      status.textContent = n > 1 ? `${n} providers ready. Tried in the order shown.` : (n === 1 ? 'Only 1 provider set up. Add another for automatic fallback.' : 'No provider keys yet.');
+    }
   }
 
   function updateStatusIndicators() {
@@ -2771,7 +3051,9 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
         return;
       }
       localStorage.setItem(GEMINI_KEY_STORAGE, val);
+      clearAiCooldowns();
       updateStatusIndicators();
+      renderAiFallbackRows();
       showToast('Gemini API Key saved!');
     });
 
@@ -2779,7 +3061,51 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
       localStorage.removeItem(GEMINI_KEY_STORAGE);
       document.getElementById('input-gemini-key').value = '';
       updateStatusIndicators();
+      renderAiFallbackRows();
       showToast('Gemini API Key cleared.', 'info');
+    });
+
+    renderAiFallbackRows();
+    document.getElementById('btn-save-ai-fallback')?.addEventListener('click', () => {
+      const cfg = loadAiConfig();
+      document.querySelectorAll('#ai-fallback-rows [data-ai-key]').forEach(inp => {
+        const id = inp.getAttribute('data-ai-key');
+        const v = inp.value.trim();
+        if (v) cfg.keys[id] = v; else delete cfg.keys[id];
+      });
+      document.querySelectorAll('#ai-fallback-rows [data-ai-model]').forEach(inp => {
+        const id = inp.getAttribute('data-ai-model');
+        const v = inp.value.trim();
+        if (v) cfg.models[id] = v; else delete cfg.models[id];
+      });
+      saveAiConfig(cfg);
+      clearAiCooldowns();
+      renderAiFallbackRows();
+      showToast('Backup AI keys saved.');
+    });
+    document.getElementById('ai-fallback-rows')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-ai-test],[data-ai-move]');
+      if (!btn) return;
+      const cfg = loadAiConfig();
+      if (btn.hasAttribute('data-ai-move')) {
+        const [id, dir] = btn.getAttribute('data-ai-move').split(':');
+        const i = cfg.order.indexOf(id), j = i + (dir === 'up' ? -1 : 1);
+        if (i < 0 || j < 0 || j >= cfg.order.length) return;
+        [cfg.order[i], cfg.order[j]] = [cfg.order[j], cfg.order[i]];
+        saveAiConfig(cfg);
+        renderAiFallbackRows();
+        return;
+      }
+      const id = btn.getAttribute('data-ai-test');
+      // Save what is typed first so Test checks the key on screen
+      const keyInp = document.querySelector(`#ai-fallback-rows [data-ai-key="${id}"]`);
+      if (keyInp && keyInp.value.trim() && id !== 'gemini') { cfg.keys[id] = keyInp.value.trim(); saveAiConfig(cfg); }
+      const out = document.querySelector(`#ai-fallback-rows [data-ai-result="${id}"]`);
+      btn.disabled = true;
+      if (out) { out.textContent = 'Testing...'; out.className = 'text-[11px] font-semibold text-slate-500'; }
+      const r = await testAiProvider(id);
+      btn.disabled = false;
+      if (out) { out.textContent = r.message; out.className = 'text-[11px] font-semibold ' + (r.ok ? 'text-emerald-700' : 'text-rose-700'); }
     });
 
     document.getElementById('btn-fb-connect')?.addEventListener('click', () => {
@@ -3084,6 +3410,10 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
     getPortfolioPointsSeriesPoint,
     backfillBenefitPeriods,
     callGeminiPromptEx,
+    callAI,
+    getAiProviderStatus,
+    getLastAiProvider: () => lastAiProvider,
+    testAiProvider,
     extractJsonArray,
     aiFetchEarningRates,
     aiFetchProtections,
