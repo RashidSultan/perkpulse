@@ -1086,6 +1086,18 @@
         });
       }
 
+      // ---- perks that still need activating (memberships, enrollments)
+      for (const pk of (card.perks || [])) {
+        if (pk.activation !== 'needed') continue;
+        items.push({
+          id: `perk:${card.id}:${pk.id}`, kind: 'perk', urgency: 'soon', daysLeft: null, valueUsd: 0,
+          cardId: card.id, cardName: card.name, perkId: pk.id,
+          title: `Activate: ${pk.name}`,
+          detail: pk.notes || 'Card perks like this usually need a one-time enrollment on the issuer site.',
+          dateLabel: ''
+        });
+      }
+
       // ---- merchant offers
       for (const off of (card.offers || [])) {
         if (off.redeemed) continue;
@@ -1157,7 +1169,7 @@
     }
 
     const urgOrder = { now: 0, soon: 1, later: 2 };
-    const kindOrder = { pay: 0, bt: 1, credit: 2, offer: 2, util: 3, renewal: 3, multiyear: 4 };
+    const kindOrder = { pay: 0, bt: 1, credit: 2, offer: 2, perk: 2, util: 3, renewal: 3, multiyear: 4 };
     items.sort((a, b) =>
       (urgOrder[a.urgency] - urgOrder[b.urgency]) ||
       ((kindOrder[a.kind] ?? 9) - (kindOrder[b.kind] ?? 9)) ||
@@ -1186,6 +1198,7 @@
       { key: 'limit', label: 'credit limit', ok: isChargeCard(card) || (Number(card.creditLimit) || 0) > 0 },
       { key: 'rates', label: 'earning rates', ok: (card.earningRates || []).length > 0 },
       { key: 'prots', label: 'protections', ok: (card.protections || []).length > 0 },
+      { key: 'perks', label: 'perks & memberships', ok: (card.perks || []).length > 0 || Boolean(card.perksCheckedAt) },
       { key: 'due', label: 'due day', ok: (Number(card.dueDay) || 0) >= 1 || Boolean(card.dueDate) },
       { key: 'points', label: 'points balance', ok: Object.keys(card.pointsHistory || {}).length > 0 }
     ];
@@ -1973,7 +1986,7 @@ List the standard U.S. cash back / points earning rates for the credit card "${c
 Do NOT include promotional rates whose end date has already passed.
 Return ONLY a valid JSON array (no markdown fences) where each item has:
 {"category": "Short category name (e.g. Dining, Groceries, Travel, Everything Else)", "rate": "Short rate (e.g. 4x pts or 3% cash back)", "notes": "Any annual/quarterly caps, portal requirements, or exclusions"}
-Keep it concise (3 to 7 main categories). If you are unsure about this exact card, include only well-established rates.`;
+Include every ongoing bonus rate on the issuer's page, up to 12: broad categories (dining, groceries, gas, travel, streaming) AND partner or portal rates (for example a rideshare, fitness or travel-portal multiplier). If you are unsure about this exact card, include only well-established rates.`;
     const { text, grounded } = await callAI(prompt, { grounded: true });
     const arr = extractJsonArray(text);
     if (!Array.isArray(card.earningRates)) card.earningRates = [];
@@ -2021,6 +2034,38 @@ Only include benefits this card actually offers. If the card has none, return an
     return { added, grounded };
   }
 
+  const PERK_TYPES = ['Membership', 'Access', 'Status', 'Discount', 'Other'];
+
+  async function aiFetchPerks(card) {
+    const prompt = `Today is ${getTodayIsoDate()}. Use the issuer's current official benefits page if you can search.
+List the ongoing non-statement-credit perks of the U.S. credit card "${card.name}" (${card.issuer || ''}): free memberships and subscriptions (for example a food-delivery or fitness membership), airport lounge access, elite status, partner discounts, free checked bags, travel-booking perks, and similar. Do NOT list earning rates, insurance or protections, or recurring dollar statement credits (those are tracked elsewhere).
+Return ONLY a valid JSON array (no markdown fences) where each item has:
+{"name": "Short perk name (e.g. Complimentary DashPass membership)", "type": "one of Membership, Access, Status, Discount, Other", "activation": "needed if the cardholder must enroll or activate it, otherwise none", "notes": "One short line: how it works, term or expiry, key limits"}
+Only include perks this card actually offers. If it has none, return an empty array [].`;
+    const { text, grounded } = await callAI(prompt, { grounded: true });
+    const arr = extractJsonArray(text);
+    if (!Array.isArray(card.perks)) card.perks = [];
+    const existing = new Set(card.perks.map(p => String(p.name || '').toLowerCase()));
+    let added = 0;
+    arr.forEach((item, idx) => {
+      const name = String(item.name || '').trim();
+      if (!name || existing.has(name.toLowerCase())) return;
+      const type = PERK_TYPES.find(t => t.toLowerCase() === String(item.type || '').trim().toLowerCase()) || 'Other';
+      card.perks.push({
+        id: `perk_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+        name,
+        type,
+        activation: String(item.activation || '').trim().toLowerCase() === 'needed' ? 'needed' : 'none',
+        notes: String(item.notes || '').trim(),
+        ...stampSource(grounded)
+      });
+      existing.add(name.toLowerCase());
+      added++;
+    });
+    card.perksCheckedAt = getTodayIsoDate();
+    return { added, grounded };
+  }
+
   // One click: fill every missing earning-rate / protection list across the wallet.
   const BULK_DELAY_MS = 4500; // stays under typical free-tier requests-per-minute limits
 
@@ -2029,10 +2074,11 @@ Only include benefits this card actually offers. If the card has none, return an
     for (const card of state.cards) {
       if (!(card.earningRates || []).length) todo.push({ card, kind: 'rates' });
       if (!(card.protections || []).length) todo.push({ card, kind: 'prots' });
+      if (!(card.perks || []).length && !card.perksCheckedAt) todo.push({ card, kind: 'perks' });
     }
     const result = { total: todo.length, done: 0, added: 0, failed: [], grounded: false, quotaHit: false, note: '' };
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-    const runJob = (job) => job.kind === 'rates' ? aiFetchEarningRates(job.card) : aiFetchProtections(job.card);
+    const runJob = (job) => job.kind === 'rates' ? aiFetchEarningRates(job.card) : job.kind === 'perks' ? aiFetchPerks(job.card) : aiFetchProtections(job.card);
 
     for (const job of todo) {
       result.note = '';
@@ -2062,7 +2108,7 @@ Only include benefits this card actually offers. If the card has none, return an
           result.failed.push(err.message);
           break; // no point burning the remaining requests
         }
-        result.failed.push(`${job.card.name} (${job.kind === 'rates' ? 'rates' : 'protections'}): ${err.message}`);
+        result.failed.push(`${job.card.name} (${job.kind === 'rates' ? 'rates' : job.kind === 'perks' ? 'perks' : 'protections'}): ${err.message}`);
       }
       result.done++;
       await sleep(BULK_DELAY_MS);
@@ -2217,7 +2263,7 @@ Return ONLY a valid JSON object (no markdown fences) with this exact structure:
     { "type": "Rental Car Insurance", "coverageLevel": "Primary or Secondary", "maxAmount": "$75,000", "notes": "key requirements" }
   ]
 }
-Use current information from the issuer's official page if you can search. Include 3 to 7 earning rate categories and only protections this card really offers. Do not include expired promotional rates.
+Use current information from the issuer's official page if you can search. Include up to 10 earning rate categories (broad categories plus partner or portal rates) and only protections this card really offers. Do not include expired promotional rates.
 Include all recurring statement credits and annual/semi-annual/quarterly/monthly dollar perks. Set frequency strictly to one of: "monthly", "quarterly", "semiannual", "annual". Set amount to the per-period dollar amount.`;
 
     try {
@@ -3451,6 +3497,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
     extractJsonArray,
     aiFetchEarningRates,
     aiFetchProtections,
+    aiFetchPerks,
     aiFillAllGaps
   };
 })();
