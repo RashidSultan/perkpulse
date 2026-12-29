@@ -1131,9 +1131,9 @@
         soon: { title: 'This month', sub: '8 to 30 days', dot: 'bg-amber-500', wrap: 'border-amber-200 bg-amber-50/30' },
         later: { title: 'Coming up', sub: '31 to 90 days, plus once-in-years perks', dot: 'bg-sky-500', wrap: 'border-slate-200 bg-slate-50/60' }
       };
-      const KIND_LABELS = { perk: 'Activate', credit: 'Credit', offer: 'Offer', pay: 'Payment', util: 'Utilization', renewal: 'Fee renewal', bt: 'BT promo', multiyear: 'Multi-year perk' };
+      const KIND_LABELS = { sync: 'Bank update', perk: 'Activate', credit: 'Credit', offer: 'Offer', pay: 'Payment', util: 'Utilization', renewal: 'Fee renewal', bt: 'BT promo', multiyear: 'Multi-year perk' };
       const KIND_BADGE = {
-        perk: 'bg-violet-100 text-violet-900', credit: 'bg-emerald-100 text-emerald-900', offer: 'bg-indigo-100 text-indigo-900', pay: 'bg-rose-100 text-rose-900',
+        sync: 'bg-indigo-100 text-indigo-900', perk: 'bg-violet-100 text-violet-900', credit: 'bg-emerald-100 text-emerald-900', offer: 'bg-indigo-100 text-indigo-900', pay: 'bg-rose-100 text-rose-900',
         util: 'bg-amber-100 text-amber-900', renewal: 'bg-slate-200 text-slate-800', bt: 'bg-sky-100 text-sky-900', multiyear: 'bg-teal-100 text-teal-900'
       };
       const SEVERITY_DOT = { high: 'bg-rose-500', medium: 'bg-amber-500', low: 'bg-sky-500', info: 'bg-slate-300' };
@@ -1161,13 +1161,15 @@
         if (dollarKind) valText = it.isCap ? `up to ${fmtVal(it.valueUsd)}` : `+${fmtVal(it.valueUsd)}`;
         else if (it.kind === 'pay') valText = it.valueUsd > 0 ? PP.formatMoneyExact(it.valueUsd) : '';
         else if (it.kind === 'util') valText = `pay ${PP.formatMoney(it.valueUsd)}`;
-        else if (it.kind === 'perk') valText = '';
+        else if (it.kind === 'perk' || it.kind === 'sync') valText = '';
         else valText = PP.formatMoney(it.valueUsd);
 
         const cid = PP.escapeHtml(it.cardId);
         let primary = '';
         if (it.kind === 'credit' || it.kind === 'multiyear') {
           primary = `<button type="button" data-ac="claim" data-card="${cid}" data-ben="${PP.escapeHtml(it.benefitId)}" data-key="${PP.escapeHtml(it.periodKey)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 text-white hover:bg-emerald-700">Mark claimed</button>`;
+        } else if (it.kind === 'sync') {
+          primary = '<button type="button" data-ac="bank" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 text-white hover:bg-indigo-700">Open</button>';
         } else if (it.kind === 'perk') {
           primary = `<button type="button" data-ac="activate" data-card="${cid}" data-perk="${PP.escapeHtml(it.perkId)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-violet-600 text-white hover:bg-violet-700">Mark activated</button>`;
         } else if (it.kind === 'offer') {
@@ -1179,7 +1181,7 @@
         } else if (it.kind === 'util' || it.kind === 'bt') {
           primary = `<button type="button" data-ac="billing" data-card="${cid}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white hover:bg-indigo-600">Billing</button>`;
         }
-        const openBtn = (it.kind === 'renewal') ? '' : `<button type="button" data-ac="open" data-card="${cid}" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100">Open</button>`;
+        const openBtn = (it.kind === 'renewal' || it.kind === 'sync') ? '' : `<button type="button" data-ac="open" data-card="${cid}" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100">Open</button>`;
 
         return `
           <div class="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
@@ -1358,6 +1360,7 @@
         container.querySelectorAll('[data-ac]').forEach(btn => {
           btn.addEventListener('click', () => {
             const act = btn.dataset.ac;
+            if (act === 'bank') { PP.openBankUpdate(); return; }
             const card = PP.state.cards.find(c => c.id === btn.dataset.card);
             if (!card) return;
             if (act === 'claim') {

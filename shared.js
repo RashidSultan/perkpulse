@@ -1168,8 +1168,28 @@
       }
     }
 
+    // ---- monthly bank update nudge (only once the feature has been used)
+    {
+      let lastRun = '';
+      state.cards.forEach(c => { if (c.bankSyncedAt && c.bankSyncedAt > lastRun) lastRun = c.bankSyncedAt; });
+      const lr = parseIsoLocal(lastRun);
+      if (lr) {
+        const age = daysBetweenLocal(lr, today);
+        if (age >= 14) {
+          const pl = planBankRuns();
+          items.push({
+            id: 'sync:bank', kind: 'sync', urgency: 'soon', daysLeft: null, valueUsd: 0,
+            cardId: '', cardName: 'All cards',
+            title: 'Run your bank update',
+            detail: `Last run ${age} days ago.${pl.days.length ? ' Best days: the ' + pl.days.map(ordinal).join(' and ') + '.' : ''}`,
+            dateLabel: ''
+          });
+        }
+      }
+    }
+
     const urgOrder = { now: 0, soon: 1, later: 2 };
-    const kindOrder = { pay: 0, bt: 1, credit: 2, offer: 2, perk: 2, util: 3, renewal: 3, multiyear: 4 };
+    const kindOrder = { pay: 0, bt: 1, sync: 2, credit: 2, offer: 2, perk: 2, util: 3, renewal: 3, multiyear: 4 };
     items.sort((a, b) =>
       (urgOrder[a.urgency] - urgOrder[b.urgency]) ||
       ((kindOrder[a.kind] ?? 9) - (kindOrder[b.kind] ?? 9)) ||
@@ -2421,6 +2441,10 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                 <span>Save &amp; Sync</span>
               </button>
 
+              <button type="button" id="btn-open-bank" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition">
+                <span>Bank update</span>
+              </button>
+
               <button type="button" id="btn-open-backup" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100 transition">
                 <span id="backup-btn-text">Backup / Link</span>
               </button>
@@ -2439,6 +2463,45 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
     const modalsMount = document.getElementById('shared-modals-mount');
     if (modalsMount) {
       modalsMount.innerHTML = `
+        <!-- MODAL: MONTHLY BANK UPDATE -->
+        <div id="modal-bank" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full overflow-hidden my-auto">
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+              <div>
+                <h2 class="text-lg font-bold">Monthly Bank Update</h2>
+                <p class="text-xs text-slate-300">Due dates, statement balances and payments from your linked accounts</p>
+              </div>
+              <button type="button" data-close-modal="modal-bank" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">&#10005;</button>
+            </div>
+            <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+              <section class="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200">
+                <h3 class="text-sm font-bold text-indigo-950">When to run it</h3>
+                <div id="bank-plan" class="mt-1.5"></div>
+              </section>
+              <section class="space-y-2">
+                <h3 class="text-sm font-bold text-slate-900">1. Get the JSON</h3>
+                <p class="text-xs text-slate-600">Copy this prompt, paste it into a Claude chat that can read your linked bank accounts (start a new chat without a computer or folder selected), then copy its answer.</p>
+                <button type="button" id="bank-copy-btn" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700">Copy prompt</button>
+                <textarea id="bank-prompt-text" readonly rows="6" class="hidden w-full text-[11px] font-mono p-2 rounded-lg border border-slate-200 bg-slate-50"></textarea>
+              </section>
+              <section class="space-y-2">
+                <h3 class="text-sm font-bold text-slate-900">2. Paste it here</h3>
+                <textarea id="bank-input" rows="5" placeholder="Paste the JSON object here" class="w-full text-xs font-mono p-2.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-300"></textarea>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="bank-preview-btn" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-indigo-600">Preview changes</button>
+                  <button type="button" id="bank-apply-btn" class="hidden px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">Apply</button>
+                </div>
+                <div id="bank-preview"></div>
+                <p class="text-[11px] text-slate-500">Only due dates, statement balances, credit limits and paid marks are changed. Offers, benefits, points and perks are never touched. A payment you marked yourself is never un-marked.</p>
+              </section>
+              <section class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <h3 class="text-sm font-bold text-slate-900 mb-2">Still manual</h3>
+                <div id="bank-manual"></div>
+              </section>
+            </div>
+          </div>
+        </div>
+
         <!-- MODAL: API & SYNC -->
         <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true">
           <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full overflow-hidden my-auto">
@@ -3104,6 +3167,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
 
     document.getElementById('btn-open-settings')?.addEventListener('click', () => openModal('modal-settings'));
     document.getElementById('btn-open-backup')?.addEventListener('click', () => openModal('modal-backup'));
+    wireBankModal();
 
     document.querySelectorAll('[data-close-modal]').forEach(btn => {
       btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
@@ -3426,6 +3490,637 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
     onStateUpdated();
   }
 
+  // -------------------------------------------------------------------------
+  // 7b. MONTHLY BANK UPDATE
+  // Paste JSON from a Claude chat that has the linked bank accounts, preview the
+  // changes, apply them as a merge, and get a recommended schedule + manual list.
+  // -------------------------------------------------------------------------
+  const BANK_RUN_MARGIN = 2;   // a run must happen at least this many days before the due date
+  const BANK_STMT_LEAD = 23;   // typical days between statement date and due date
+  const BANK_STOP = new Set(['card', 'credit', 'the', 'by', 'a', 'of']);
+
+  function bankNormName(s) {
+    return String(s || '').toLowerCase().replace(/[\u00ae\u2122\u2120\u00a9]/g, '')
+      .replace(/\bamex\b/g, 'american express').replace(/\bbofa\b/g, 'bank of america')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  function bankTokens(s) { return bankNormName(s).split(' ').filter(t => t && !BANK_STOP.has(t)); }
+  function ordinal(n) {
+    const v = n % 100;
+    if (v >= 11 && v <= 13) return `${n}th`;
+    return `${n}${({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th'}`;
+  }
+
+
+  function parseBankJson(text) {
+    let t = String(text || '').trim();
+    if (!t) throw new Error('Paste the JSON from your finance chat first.');
+    t = t.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim();
+    let data;
+    try { data = JSON.parse(t); } catch (e) {
+      const idx = [t.indexOf('['), t.indexOf('{')].filter(i => i >= 0).sort((x, y) => x - y);
+      const end = Math.max(t.lastIndexOf(']'), t.lastIndexOf('}'));
+      if (!idx.length || end <= idx[0]) throw new Error("That doesn't look like JSON.");
+      try { data = JSON.parse(t.slice(idx[0], end + 1)); } catch (e2) { throw new Error("That JSON couldn't be read. Ask the chat to return only the JSON."); }
+    }
+    const arr = Array.isArray(data) ? data : (Array.isArray(data && data.cards) ? data.cards : (Array.isArray(data && data.accounts) ? data.accounts : null));
+    const credits = (!Array.isArray(data) && data && Array.isArray(data.credits)) ? data.credits : [];
+    if (!arr && !credits.length) throw new Error('Expected a "cards" list (and optionally a "credits" list) in the JSON.');
+    return { entries: (arr || []).filter(e => e && typeof e === 'object'), credits: credits.filter(e => e && typeof e === 'object') };
+  }
+
+  // ---- incoming transactions: statement credits, offer cash back, refunds, payments ----
+  const CREDIT_STOP = new Set(['credit', 'credits', 'statement', 'monthly', 'annual', 'yearly', 'payment', 'payments', 'card', 'the', 'and', 'back', 'offer', 'offers', 'purchase', 'purchases', 'cash', 'cashback', 'online', 'store', 'instore', 'for', 'with', 'from', 'your', 'bonus', 'points', 'percent', 'up', 'max', 'on', 'at', 'to', 'of', 'in', 'a', 'an']);
+  function creditTokens(s) {
+    return String(s || '').toLowerCase().replace(/[\u00ae\u2122\u2120\u00a9\u2019']/g, '').split(/[^a-z0-9]+/).filter(t => t.length >= 2 && !CREDIT_STOP.has(t) && !/^\d+$/.test(t));
+  }
+  function normCredit(e) {
+    const k = String(bankPick(e, ['kind', 'type', 'category']) || '').toLowerCase();
+    let kind = 'other';
+    if (/offer|cash.?back|reward/.test(k)) kind = 'offer_cashback';
+    if (/statement|benefit|perk|credit/.test(k) && !/offer|cash.?back/.test(k)) kind = 'statement_credit';
+    if (/refund|return|reversal/.test(k)) kind = 'refund';
+    if (/payment|pay/.test(k) && !/statement/.test(k)) kind = 'payment';
+    const amt = bankNum(bankPick(e, ['amount', 'value']));
+    return {
+      id: bankPick(e, ['cardId']),
+      name: String(bankPick(e, ['card', 'cardName', 'name', 'account']) || ''),
+      date: bankIso(bankPick(e, ['date', 'posted', 'authorized_date'])),
+      amount: amt === null ? null : Math.abs(amt),
+      description: String(bankPick(e, ['description', 'merchant', 'merchant_name', 'name_raw']) || ''),
+      kind,
+      benefitId: bankPick(e, ['benefitId', 'matchBenefitId']),
+      offerId: bankPick(e, ['offerId', 'matchOfferId'])
+    };
+  }
+
+  function analyzeBankCredits(rawCredits) {
+    const out = { claims: [], redeems: [], already: [], review: [], payments: 0, refunds: [], total: rawCredits.length };
+    const claimedNow = new Set();
+    const today = getTodayLocal();
+    rawCredits.forEach(raw => {
+      const cr = normCredit(raw);
+      const label = `${cr.description || 'transaction'}${cr.amount !== null ? ' ' + formatMoneyExact(cr.amount) : ''}${cr.date ? ' on ' + cr.date : ''}`;
+      const m = matchBankEntry({ id: cr.id, name: cr.name });
+      if (cr.kind === 'payment') { out.payments++; return; }
+      if (!m.card) { out.review.push({ label, cardName: cr.name || '(no card)', reason: 'Could not tell which card this belongs to.' }); return; }
+      const card = m.card;
+      if (cr.kind === 'refund') { out.refunds.push({ cardName: card.name, label }); return; }
+      const d = parseIsoLocal(cr.date);
+      if (!d || cr.amount === null || cr.amount <= 0) { out.review.push({ label, cardName: card.name, reason: 'Missing a valid date or amount.' }); return; }
+      if (daysBetweenLocal(d, today) > 120 || daysBetweenLocal(d, today) < -3) { out.review.push({ label, cardName: card.name, cardId: card.id, reason: 'Date is outside the last 4 months, so it was skipped.' }); return; }
+      const ym = cr.date.slice(0, 7);
+      const toks = creditTokens(cr.description);
+
+      if (cr.kind === 'offer_cashback') {
+        let off = cr.offerId ? (card.offers || []).find(o => o.id === cr.offerId) : null;
+        let how = off ? 'chat matched' : '';
+        if (!off) {
+          const scored = (card.offers || []).filter(o => o.unit !== 'pts').map(o => {
+            const merchant = String(o.title || '').split(/\s[\u2014\u2013-]\s/)[0];
+            const mt = new Set(creditTokens(merchant));
+            let hit = 0; toks.forEach(t => { if (mt.has(t)) hit++; });
+            return { o, hit };
+          }).filter(x => x.hit > 0).sort((a, b) => b.hit - a.hit);
+          if (scored.length === 1 || (scored.length > 1 && scored[0].hit > scored[1].hit)) { off = scored[0].o; how = 'name match'; }
+          else if (scored.length > 1) { out.review.push({ label, cardName: card.name, reason: 'Matches more than one offer on this card.' }); return; }
+        }
+        if (!off) { out.review.push({ label, cardName: card.name, reason: 'No offer on this card matches it. Add the offer, or mark it by hand.' }); return; }
+        if (off.redeemed) { out.already.push({ cardName: card.name, title: off.title, label }); return; }
+        if (claimedNow.has('o:' + off.id)) return;
+        claimedNow.add('o:' + off.id);
+        out.redeems.push({ cardId: card.id, cardName: card.name, offId: off.id, title: off.title, amount: cr.amount, date: cr.date, how });
+        return;
+      }
+
+      // statement credit or other credit: try a benefit first
+      let ben = cr.benefitId ? (card.benefits || []).find(b => b.id === cr.benefitId) : null;
+      let how = ben ? 'chat matched' : '';
+      if (!ben && cr.kind !== 'other') {
+        const scored = (card.benefits || []).map(b => {
+          const bt = new Set(creditTokens(b.title));
+          let hit = 0; toks.forEach(t => { if (bt.has(t)) hit++; });
+          return { b, hit };
+        }).filter(x => x.hit > 0).sort((a, b) => b.hit - a.hit);
+        const topHit = scored.length ? scored[0].hit : 0;
+        const tops = scored.filter(x => x.hit === topHit);
+        const byAmt = tops.filter(x => Math.abs((Number(x.b.amount) || 0) - cr.amount) < 0.5);
+        if (scored.length === 1 || tops.length === 1) { ben = scored[0].b; how = 'name match'; }
+        else if (byAmt.length === 1) { ben = byAmt[0].b; how = 'name and amount match'; }
+        else if (scored.length > 1) { out.review.push({ label, cardName: card.name, reason: 'Matches more than one credit on this card (' + scored.slice(0, 3).map(x => x.b.title).join(' / ') + ').' }); return; }
+      }
+      if (!ben) { out.review.push({ label, cardName: card.name, reason: 'No credit on this card matches it. It may be rewards cash back or an adjustment.' }); return; }
+      const benAmt = Number(ben.amount) || 0;
+      if (benAmt > 0 && cr.amount > benAmt + 0.5) { out.review.push({ label, cardName: card.name, reason: `Bigger than the ${formatMoneyExact(benAmt)} listed for "${ben.title}". Check the amount.` }); return; }
+      const periodKey = getPeriodKey(ben.frequency, ym);
+      const period = getPeriodDisplay(ben.frequency, ym);
+      if ((ben.claimedPeriods && ben.claimedPeriods[periodKey]) || claimedNow.has(`b:${ben.id}:${periodKey}`)) { out.already.push({ cardName: card.name, title: `${ben.title} (${period})`, label }); return; }
+      claimedNow.add(`b:${ben.id}:${periodKey}`);
+      out.claims.push({ cardId: card.id, cardName: card.name, benId: ben.id, title: ben.title, periodKey, period, amount: cr.amount, benAmount: benAmt, date: cr.date, how });
+    });
+    return out;
+  }
+
+  function previewBankUpdate(text) {
+    const parsed = parseBankJson(text);
+    const today = getTodayLocal();
+    const rows = [], unmatched = [], dupes = [], used = new Set();
+    for (const e of parsed.entries) {
+      const ne = normBankEntry(e);
+      const m = matchBankEntry(ne);
+      if (!m.card) { unmatched.push({ name: ne.name || '(no name)', ambiguous: !!m.ambiguous }); continue; }
+      if (used.has(m.card.id)) { dupes.push(ne.name); continue; }
+      used.add(m.card.id);
+      rows.push(buildBankRow(m.card, ne, m.how, today));
+    }
+    const missing = parsed.entries.length ? state.cards.filter(c => !used.has(c.id)).map(c => c.name) : [];
+    const credits = analyzeBankCredits(parsed.credits);
+    credits.provided = parsed.credits.length > 0;
+    return { rows, unmatched, dupes, missing, credits, hasCards: parsed.entries.length > 0, generatedAt: getTodayIsoDate() };
+  }
+
+  function applyBankUpdate(preview) {
+    let cardsTouched = 0, fields = 0, claimed = 0, redeemed = 0;
+    for (const r of (preview && preview.rows) || []) {
+      const c = state.cards.find(x => x.id === r.cardId);
+      if (!c) continue;
+      Object.assign(c, r.patch);
+      cardsTouched++;
+      fields += r.changes.length;
+    }
+    const cr = preview && preview.credits;
+    if (cr) {
+      cr.claims.forEach(cl => {
+        const c = state.cards.find(x => x.id === cl.cardId);
+        const b = c && (c.benefits || []).find(x => x.id === cl.benId);
+        if (!b) return;
+        if (!b.claimedPeriods) b.claimedPeriods = {};
+        if (!b.claimedPeriods[cl.periodKey]) { b.claimedPeriods[cl.periodKey] = true; claimed++; }
+      });
+      cr.redeems.forEach(rd => {
+        const c = state.cards.find(x => x.id === rd.cardId);
+        const o = c && (c.offers || []).find(x => x.id === rd.offId);
+        if (!o || o.redeemed) return;
+        o.redeemed = true;
+        o.redeemedDate = rd.date || getTodayIsoDate();
+        redeemed++;
+      });
+    }
+    saveState(false);
+    onStateUpdated();
+    return { cardsTouched, fields, claimed, redeemed };
+  }
+
+  function getBankUpdatePrompt() {
+    const today = getTodayLocal();
+    let lastRun = '';
+    state.cards.forEach(c => { if (c.bankSyncedAt && c.bankSyncedAt > lastRun) lastRun = c.bankSyncedAt; });
+    const lr = parseIsoLocal(lastRun);
+    const since = lr ? new Date(lr.getFullYear(), lr.getMonth(), lr.getDate() - 3) : new Date(today.getFullYear(), today.getMonth(), today.getDate() - 45);
+    const sinceIso = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, '0')}-${String(since.getDate()).padStart(2, '0')}`;
+    const names = state.cards.map(c => `- ${c.name}`).join('\n');
+    const bens = [];
+    const offs = [];
+    state.cards.forEach(c => {
+      (c.benefits || []).filter(b => (Number(b.amount) || 0) > 0).forEach(b => bens.push(`- ${c.name} | id ${b.id} | ${b.title} | $${b.amount} ${b.frequency}`));
+      (c.offers || []).filter(o => !o.redeemed && o.unit !== 'pts' && (!o.expiresAt || o.expiresAt >= sinceIso)).forEach(o => offs.push(`- ${c.name} | id ${o.id} | ${o.title}`));
+    });
+    return `Today is ${getTodayIsoDate()}. Use my linked bank accounts to update my credit card tracker.
+
+Return ONE JSON object and nothing else (no explanation, no markdown): {"cards": [...], "credits": [...]}
+
+PART 1, "cards": one item for each credit card below, using these exact names in "name":
+${names}
+
+Item format: {"name": "", "statementBalance": 0, "nextDueDate": "YYYY-MM-DD", "minimumPayment": 0, "creditLimit": 0, "lastStatementIssueDate": "YYYY-MM-DD", "paidSinceStatement": 0, "lastPaymentDate": "YYYY-MM-DD", "lastPaymentAmount": 0}
+- statementBalance is the most recent statement's balance, not today's balance.
+- paidSinceStatement is the total of payments posted on or after lastStatementIssueDate (0 if none).
+- Use null for anything you cannot find. Never guess. If a card is not linked, include only "name" and null for the rest.
+
+PART 2, "credits": every INCOMING transaction (money coming back to a card) posted from ${sinceIso} to today, on any of these cards. Format: {"card": "exact card name", "date": "YYYY-MM-DD", "amount": 10.00, "description": "the merchant text as it appears", "kind": "...", "benefitId": null, "offerId": null}
+- kind is one of: "payment" (I paid the card), "refund" (a merchant returned money), "statement_credit" (a card benefit credit such as a monthly streaming, dining, Uber or hotel credit), "offer_cashback" (cash back from a card offer such as Amex Offers, Chase Offers or Citi Merchant Offers), "other" (reward redemptions, interest or fee reversals, anything else).
+- For a statement_credit, set benefitId to the id of the matching benefit from this list (or null if none fits):
+${bens.join('\n') || '- (none)'}
+- For an offer_cashback, set offerId to the id of the matching offer from this list (or null if none fits):
+${offs.join('\n') || '- (none)'}
+- Amounts are positive numbers. Dates are YYYY-MM-DD. Do not include purchases.`;
+  }
+
+
+  function bankPick(e, keys) {
+    for (const k of keys) if (e[k] !== undefined && e[k] !== null && e[k] !== '') return e[k];
+    return null;
+  }
+  function bankNum(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    const n = parseFloat(String(v).replace(/[$,\s]/g, ''));
+    return Number.isFinite(n) ? n : null;
+  }
+  function bankIso(v) {
+    if (v === null || v === undefined) return '';
+    const s = String(v).trim();
+    let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+    return '';
+  }
+  function normBankEntry(e) {
+    return {
+      id: bankPick(e, ['id', 'cardId']),
+      name: String(bankPick(e, ['name', 'card', 'cardName', 'account', 'account_name']) || ''),
+      statementBalance: bankNum(bankPick(e, ['statementBalance', 'last_statement_balance', 'statement_balance'])),
+      nextDueDate: bankIso(bankPick(e, ['nextDueDate', 'next_payment_due_date', 'dueDate', 'due_date'])),
+      minimumPayment: bankNum(bankPick(e, ['minimumPayment', 'minimum_payment_amount', 'minimum_payment'])),
+      creditLimit: bankNum(bankPick(e, ['creditLimit', 'limit', 'credit_limit'])),
+      lastStatementIssueDate: bankIso(bankPick(e, ['lastStatementIssueDate', 'last_statement_issue_date', 'statementDate'])),
+      paidSinceStatement: bankNum(bankPick(e, ['paidSinceStatement', 'paid_since_statement'])),
+      statementPaid: typeof e.statementPaid === 'boolean' ? e.statementPaid : null,
+      lastPaymentDate: bankIso(bankPick(e, ['lastPaymentDate', 'last_payment_date'])),
+      lastPaymentAmount: bankNum(bankPick(e, ['lastPaymentAmount', 'last_payment_amount']))
+    };
+  }
+
+  function matchBankEntry(ne) {
+    if (ne.id) {
+      const byId = state.cards.find(x => x.id === ne.id);
+      if (byId) return { card: byId, how: 'id' };
+    }
+    const nt = new Set(bankTokens(ne.name));
+    if (!nt.size) return { card: null };
+    let best = null, bestScore = 0, tie = false;
+    for (const c of state.cards) {
+      const ct = new Set(bankTokens(c.name));
+      let inter = 0;
+      nt.forEach(t => { if (ct.has(t)) inter++; });
+      const union = nt.size + ct.size - inter;
+      const jac = union ? inter / union : 0;
+      const small = Math.min(nt.size, ct.size);
+      const subset = small >= 2 && inter === small;
+      const score = subset ? Math.max(jac, 0.7) : jac;
+      if (score < 0.6) continue;
+      if (score > bestScore + 1e-9) { best = c; bestScore = score; tie = false; }
+      else if (Math.abs(score - bestScore) < 1e-9) tie = true;
+    }
+    if (best && !tie) return { card: best, how: bestScore >= 0.99 ? 'exact name' : 'similar name' };
+    return { card: null, ambiguous: tie };
+  }
+
+  // true = full statement paid, false = not paid, null = cannot tell
+  function bankPaidVerdict(ne, stmt) {
+    if (ne.statementPaid === true) return true;
+    if (ne.statementPaid === false) return false;
+    if (ne.paidSinceStatement !== null) return ne.paidSinceStatement + 0.01 >= stmt;
+    if (ne.lastPaymentAmount !== null && ne.lastPaymentDate) {
+      if (ne.lastStatementIssueDate) {
+        if (ne.lastPaymentDate < ne.lastStatementIssueDate) return false;
+        return ne.lastPaymentAmount + 0.01 >= stmt;
+      }
+    }
+    return null;
+  }
+
+  function buildBankRow(card, ne, how, today) {
+    const row = { cardId: card.id, cardName: card.name, how, changes: [], conflicts: [], notes: [], gaps: [], patch: {} };
+    const p = row.patch;
+    const fmtD = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+    // due date
+    if (ne.nextDueDate) {
+      const d = parseIsoLocal(ne.nextDueDate);
+      const delta = d ? daysBetweenLocal(today, d) : null;
+      if (!d || delta < -20 || delta > 75) {
+        row.notes.push(`Due date ${ne.nextDueDate} looks wrong, so it was ignored.`);
+        row.gaps.push('due date');
+      } else {
+        p.dueDate = ne.nextDueDate;
+        p.dueDay = d.getDate();
+        if (card.dueDate !== ne.nextDueDate) {
+          const was = card.dueDate ? fmtD(parseIsoLocal(card.dueDate) || today) : ((Number(card.dueDay) || 0) >= 1 ? `day ${card.dueDay} monthly` : 'not set');
+          row.changes.push({ label: 'Due date', from: was, to: fmtD(d) });
+        }
+      }
+    } else {
+      row.gaps.push('due date');
+    }
+
+    // statement balance
+    if (ne.statementBalance !== null) {
+      const v = Math.round(Math.max(0, ne.statementBalance) * 100) / 100;
+      p.statementBalance = v;
+      if (Math.abs(v - (Number(card.statementBalance) || 0)) >= 0.005) {
+        row.changes.push({ label: 'Statement balance', from: formatMoneyExact(Number(card.statementBalance) || 0), to: formatMoneyExact(v) });
+      }
+    } else {
+      row.gaps.push('statement balance');
+    }
+
+    // credit limit
+    if (ne.creditLimit !== null && ne.creditLimit > 0) {
+      p.creditLimit = ne.creditLimit;
+      if (Math.abs(ne.creditLimit - (Number(card.creditLimit) || 0)) >= 1) {
+        row.changes.push({ label: 'Credit limit', from: (Number(card.creditLimit) || 0) > 0 ? formatMoney(Number(card.creditLimit)) : 'not set', to: formatMoney(ne.creditLimit) });
+      }
+    } else if (!(Number(card.creditLimit) > 0) && !isChargeCard(card)) {
+      row.gaps.push('credit limit');
+    }
+
+    if (ne.minimumPayment !== null) p.minimumPayment = Math.max(0, ne.minimumPayment);
+    if (ne.lastStatementIssueDate) p.lastStatementIssueDate = ne.lastStatementIssueDate;
+
+    // paid status (never un-marks a payment you recorded yourself)
+    const stmt = p.statementBalance !== undefined ? p.statementBalance : (Number(card.statementBalance) || 0);
+    if (stmt > 0.005) {
+      let cycleKey = '';
+      if (p.dueDate) cycleKey = toCycleKey(parseIsoLocal(p.dueDate));
+      else { const info = getCardDueDateInfo(Object.assign({}, card, p)); cycleKey = info ? info.cycleKey : ''; }
+      const verdict = bankPaidVerdict(ne, stmt);
+      if (verdict === true && cycleKey) {
+        if (card.lastPaidDueKey !== cycleKey) {
+          p.lastPaidDueKey = cycleKey;
+          row.changes.push({ label: 'Payment', from: 'not marked paid', to: 'marked paid' });
+        }
+      } else if (verdict === false) {
+        if (cycleKey && card.lastPaidDueKey === cycleKey) {
+          row.conflicts.push('You marked this paid, but the bank does not show the full statement paid yet. Your mark was kept. Payments can take 1-3 days to post.');
+        } else {
+          row.notes.push('Statement not paid yet.');
+        }
+      } else {
+        row.gaps.push('paid status');
+      }
+    }
+    p.bankSyncedAt = getTodayIsoDate();
+    return row;
+  }
+
+
+
+
+  // ---- when to run the update ----------------------------------------------
+  function bankCardTiming(card) {
+    let dueDay = 0;
+    const ed = parseIsoLocal(card.dueDate);
+    if (ed) dueDay = ed.getDate();
+    else { const n = Math.floor(Number(card.dueDay) || 0); if (n >= 1 && n <= 31) dueDay = n; }
+    if (!dueDay) return null;
+    const sd = parseIsoLocal(card.lastStatementIssueDate);
+    let stmtDay, exact = false;
+    if (sd) { stmtDay = sd.getDate(); exact = true; }
+    else stmtDay = ((dueDay - 1 - BANK_STMT_LEAD) % 30 + 30) % 30 + 1;
+    return { dueDay: Math.min(dueDay, 30), stmtDay: Math.min(stmtDay, 30), exact };
+  }
+
+  function planBankRuns() {
+    const today = getTodayLocal();
+    const timed = [], unknown = [];
+    state.cards.forEach(c => {
+      const t = bankCardTiming(c);
+      if (t) timed.push(Object.assign({ card: c }, t)); else unknown.push(c.name);
+    });
+    const plan = { total: state.cards.length, timedCount: timed.length, unknown, mode: 'none', days: [], coverage: 0, perRun: [], perCard: [], upcoming: [], lastRunIso: '' };
+    state.cards.forEach(c => { if (c.bankSyncedAt && c.bankSyncedAt > plan.lastRunIso) plan.lastRunIso = c.bankSyncedAt; });
+    if (!timed.length) return plan;
+
+    const slackOf = (x, t) => {
+      const span = (((t.dueDay - t.stmtDay) % 30) + 30) % 30 || 30;
+      const delta = (((x - t.stmtDay) % 30) + 30) % 30;
+      return (delta >= 1 && delta <= span - BANK_RUN_MARGIN) ? span - delta : 0;
+    };
+    const evalDays = (days) => {
+      let cov = 0, cushion = 0;
+      timed.forEach(t => {
+        const best = Math.max(...days.map(x => slackOf(x, t)));
+        if (best > 0) { cov++; cushion += Math.min(best, 12); }
+      });
+      return { cov, cushion };
+    };
+    const better = (a, b) => !b || a.cov > b.cov || (a.cov === b.cov && a.cushion > b.cushion) || (a.cov === b.cov && a.cushion === b.cushion && a.spread > b.spread);
+
+    let bestOne = null;
+    for (let x = 1; x <= 28; x++) {
+      const e = evalDays([x]);
+      const cand = { days: [x], cov: e.cov, cushion: e.cushion, spread: 0 };
+      if (better(cand, bestOne)) bestOne = cand;
+    }
+    let chosen = bestOne;
+    if (bestOne.cov < timed.length) {
+      let bestTwo = null;
+      for (let a = 1; a <= 28; a++) {
+        for (let b = a + 1; b <= 28; b++) {
+          if (b - a < 8 || (30 - b + a) < 8) continue;
+          const e = evalDays([a, b]);
+          const spread = -Math.abs((b - a) - 15);
+          const cand = { days: [a, b], cov: e.cov, cushion: e.cushion, spread };
+          if (better(cand, bestTwo)) bestTwo = cand;
+        }
+      }
+      if (bestTwo && bestTwo.cov > bestOne.cov) chosen = bestTwo;
+    }
+    plan.days = chosen.days.slice().sort((a, b) => a - b);
+    plan.mode = plan.days.length === 1 ? 'one' : 'two';
+    plan.coverage = chosen.cov;
+
+    plan.perRun = plan.days.map(day => ({ day, cards: [] }));
+    timed.forEach(t => {
+      let bestDay = null, bestSlack = 0;
+      plan.days.forEach(x => { const s = slackOf(x, t); if (s > bestSlack) { bestSlack = s; bestDay = x; } });
+      plan.perCard.push({ name: t.card.name, dueDay: t.dueDay, stmtDay: t.stmtDay, exact: t.exact, runDay: bestDay, slack: bestSlack });
+      if (bestDay !== null) plan.perRun.find(r => r.day === bestDay).cards.push({ name: t.card.name, dueDay: t.dueDay, slack: bestSlack });
+    });
+
+    // next concrete dates strictly after today
+    const dates = [];
+    for (let m = 0; m < 3; m++) {
+      plan.days.forEach(day => {
+        const d = makeClampedDate(today.getFullYear(), today.getMonth() + m, day);
+        if (daysBetweenLocal(today, d) > 0) dates.push(d);
+      });
+    }
+    dates.sort((a, b) => a - b);
+    plan.upcoming = dates.slice(0, 3).map(d => ({
+      iso: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
+      label: d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
+      daysAway: daysBetweenLocal(today, d),
+      runDay: d.getDate()
+    }));
+    return plan;
+  }
+
+  // ---- what the JSON can never fill in --------------------------------------
+  function getBankManualGaps(preview) {
+    const curYm = getCurrentYm();
+    const names = (list) => list.map(c => c.name);
+    const always = [];
+    const noPts = state.cards.filter(c => !(c.pointsHistory && c.pointsHistory[curYm] !== undefined && c.pointsHistory[curYm] !== null));
+    always.push({ title: 'Points and miles balances', detail: 'Banks do not report rewards balances. Enter them from each issuer app or site.', cards: names(noPts), doneText: 'All entered for this month.' });
+    const noFee = state.cards.filter(c => (Number(c.annualFee) || 0) > 0 && !c.feePaidDate);
+    if (noFee.length) always.push({ title: 'Annual fee paid date', detail: 'Not part of the update. Set it on the card (Edit).', cards: names(noFee) });
+    const bt = state.cards.filter(c => c.balanceTransfer && c.balanceTransfer.active);
+    if (bt.length) always.push({ title: 'Balance transfer promos', detail: 'Promo APR, end date and balance are not imported.', cards: names(bt) });
+    const items = getActionItems().items;
+    const nCredits = items.filter(i => i.kind === 'credit' || i.kind === 'multiyear').length;
+    const nPerks = items.filter(i => i.kind === 'perk').length;
+    always.push({ title: 'Credits that do not show as a bank credit', detail: (nCredits ? `${nCredits} open now. ` : '') + 'Credits that post late, or arrive as a discount at checkout instead of a statement credit, will not appear. Mark those claimed in the Action Center.', cards: [] });
+    if (nPerks) always.push({ title: 'Perk activations', detail: `${nPerks} perk${nPerks === 1 ? '' : 's'} still need activating. Mark them activated in the Action Center.`, cards: [] });
+    always.push({ title: 'Adding new offers', detail: 'New offers live in the issuer app, not in bank data. Add them on the card. Redeemed ones are marked from cash back credits.', cards: [] });
+    always.push({ title: 'Rates, protections and perks changes', detail: 'Use Auto-Fetch on the card page. Not available from the bank.', cards: [] });
+
+    const thisRun = [];
+    if (preview) {
+      if (preview.missing.length) thisRun.push({ title: 'Cards missing from the JSON, update by hand', detail: 'The finance chat returned nothing for these, or the name could not be matched.', cards: preview.missing });
+      if (preview.unmatched.length) thisRun.push({ title: 'JSON entries I could not match to a card', detail: 'Rename them to match the card name in the app, then paste again.', cards: preview.unmatched.map(u => u.name + (u.ambiguous ? ' (ambiguous)' : '')) });
+      const groups = {};
+      preview.rows.forEach(r => r.gaps.forEach(g => { (groups[g] = groups[g] || []).push(r.cardName); }));
+      const label = { 'due date': 'Due date', 'statement balance': 'Statement balance', 'paid status': 'Paid or not', 'credit limit': 'Credit limit' };
+      const detail = { 'due date': 'Missing from the JSON. Set it on the card (Billing).', 'statement balance': 'Missing from the JSON. Enter it on the card.', 'paid status': 'The JSON had no payment info. Use Mark paid after you pay.', 'credit limit': 'Missing from the JSON. Enter it on the card.' };
+      Object.keys(groups).forEach(g => thisRun.push({ title: label[g] || g, detail: detail[g] || '', cards: groups[g] }));
+      preview.rows.forEach(r => r.conflicts.forEach(cf => thisRun.push({ title: `Check: ${r.cardName}`, detail: cf, cards: [] })));
+      if (preview.credits && !preview.credits.provided) thisRun.push({ title: 'Incoming transactions', detail: 'The JSON had no "credits" list, so no benefits or offers were marked. Mark them by hand.', cards: [] });
+      if (preview.credits && preview.credits.review.length) thisRun.push({ title: 'Credits that did not match', detail: 'Mark these by hand if they are real benefits or offers.', cards: preview.credits.review.map(c => `${c.cardName}: ${c.label}`) });
+    }
+    return { always, thisRun };
+  }
+
+  // ---- bank update modal -----------------------------------------------------
+  let bankPreview = null;
+
+  function renderBankPlanHtml() {
+    const plan = planBankRuns();
+    let html = '';
+    if (plan.mode === 'none') {
+      return '<p class="text-xs text-slate-600">No due dates are saved yet, so I cannot pick days. Run today\'s update first and this will fill in.</p>';
+    }
+    const runWord = plan.mode === 'one' ? 'Once a month' : 'Twice a month';
+    const days = plan.days.map(ordinal).join(' and ');
+    html += `<p class="text-sm font-bold text-slate-900">${runWord}: the ${PerkEsc(days)}</p>`;
+    if (plan.coverage < plan.timedCount) {
+      html += `<p class="text-xs text-amber-800 mt-0.5">These days refresh ${plan.coverage} of ${plan.timedCount} cards before their due dates. The rest may need a manual check.</p>`;
+    } else {
+      html += `<p class="text-xs text-slate-600 mt-0.5">Every card with a known due date gets a fresh statement balance at least ${BANK_RUN_MARGIN} days before it is due.</p>`;
+    }
+    if (plan.upcoming.length) {
+      html += '<ul class="mt-2 space-y-1">' + plan.upcoming.map((u, i) => `<li class="text-xs text-slate-800"><span class="font-bold">${i === 0 ? 'Next' : 'Then'}: ${PerkEsc(u.label)}</span> <span class="text-slate-500">(in ${u.daysAway} day${u.daysAway === 1 ? '' : 's'})</span></li>`).join('') + '</ul>';
+    }
+    html += '<details class="mt-2"><summary class="text-xs font-semibold text-slate-600 cursor-pointer">Why these days</summary><div class="mt-1.5 space-y-1.5">';
+    plan.perRun.forEach(r => {
+      html += `<div class="text-xs"><span class="font-bold text-slate-800">The ${ordinal(r.day)} covers:</span> <span class="text-slate-600">${r.cards.map(c => `${PerkEsc(c.name)} (due ${ordinal(c.dueDay)}, ${c.slack} days ahead)`).join('; ') || 'nothing'}</span></div>`;
+    });
+    const estimated = plan.perCard.filter(c => !c.exact).length;
+    if (estimated) html += `<p class="text-[11px] text-slate-500">${estimated} card${estimated === 1 ? '' : 's'} use an estimated statement date (about ${BANK_STMT_LEAD} days before the due date). Importing the bank JSON stores the real statement dates, and this plan then becomes exact.</p>`;
+    html += '</div></details>';
+    if (plan.unknown.length) {
+      html += `<p class="text-[11px] text-slate-500 mt-2">${plan.timedCount} of ${plan.total} cards have a due date so far. Not counted yet: ${plan.unknown.map(PerkEsc).join(', ')}. Today's import recalculates this.</p>`;
+    }
+    if (plan.lastRunIso) html += `<p class="text-[11px] text-slate-500 mt-1">Last bank update: ${PerkEsc(plan.lastRunIso)}</p>`;
+    return html;
+  }
+  function PerkEsc(s) { return escapeHtml(String(s)); }
+
+  function renderBankManualHtml(preview) {
+    const gaps = getBankManualGaps(preview);
+    const block = (g) => `<li class="p-2.5 rounded-lg bg-white border border-slate-200"><div class="text-xs font-bold text-slate-900">${PerkEsc(g.title)}</div><div class="text-[11px] text-slate-600">${PerkEsc(g.detail)}</div>${g.cards && g.cards.length ? `<div class="text-[11px] text-slate-500 mt-0.5">${g.cards.map(PerkEsc).join(', ')}</div>` : (g.doneText ? `<div class="text-[11px] text-emerald-700 mt-0.5">${PerkEsc(g.doneText)}</div>` : '')}</li>`;
+    let html = '';
+    if (preview) {
+      html += '<div class="text-[11px] font-extrabold uppercase tracking-wider text-rose-700 mb-1">Missing from this JSON</div>';
+      html += gaps.thisRun.length ? `<ul class="space-y-1.5 mb-3">${gaps.thisRun.map(block).join('')}</ul>` : '<p class="text-xs text-emerald-700 mb-3">Nothing missing: every card returned a due date, a statement balance and payment info.</p>';
+    }
+    html += '<div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">Never in bank data, always manual</div>';
+    html += `<ul class="space-y-1.5">${gaps.always.map(block).join('')}</ul>`;
+    return html;
+  }
+
+  function renderBankPreviewHtml(pv) {
+    const changed = pv.rows.filter(r => r.changes.length);
+    const same = pv.rows.length - changed.length;
+    let html = pv.hasCards ? `<div class="text-xs font-bold text-slate-900">${pv.rows.length} card${pv.rows.length === 1 ? '' : 's'} matched, ${changed.length} with changes${same ? `, ${same} already up to date` : ''}.</div>` : '<div class="text-xs text-slate-600">No "cards" list in this JSON, so billing info is unchanged.</div>';
+    html += '<ul class="mt-2 space-y-1.5">';
+    changed.forEach(r => {
+      html += `<li class="p-2.5 rounded-lg bg-white border border-slate-200"><div class="text-xs font-bold text-slate-900">${PerkEsc(r.cardName)}</div>` +
+        r.changes.map(c => `<div class="text-[11px] text-slate-700">${PerkEsc(c.label)}: <span class="text-slate-400 line-through">${PerkEsc(c.from)}</span> &rarr; <span class="font-semibold">${PerkEsc(c.to)}</span></div>`).join('') +
+        r.conflicts.map(c => `<div class="text-[11px] text-amber-800 mt-0.5">${PerkEsc(c)}</div>`).join('') + '</li>';
+    });
+    pv.rows.filter(r => !r.changes.length && r.conflicts.length).forEach(r => {
+      html += `<li class="p-2.5 rounded-lg bg-amber-50 border border-amber-200"><div class="text-xs font-bold text-slate-900">${PerkEsc(r.cardName)}</div>${r.conflicts.map(c => `<div class="text-[11px] text-amber-800">${PerkEsc(c)}</div>`).join('')}</li>`;
+    });
+    html += '</ul>';
+    html += renderBankCreditsHtml(pv.credits);
+    return html;
+  }
+
+  function renderBankCreditsHtml(cr) {
+    if (!cr || !cr.provided) return '<p class="text-[11px] text-slate-500 mt-3">No "credits" list in this JSON, so no benefits or offers were checked.</p>';
+    const E = PerkEsc;
+    let html = `<div class="mt-3 text-xs font-bold text-slate-900">Incoming transactions: ${cr.total} read</div>`;
+    const sec = (title, cls, items, fn) => items.length ? `<div class="mt-2"><div class="text-[11px] font-extrabold uppercase tracking-wider ${cls}">${title} (${items.length})</div><ul class="space-y-1 mt-1">${items.map(fn).join('')}</ul></div>` : '';
+    html += sec('Benefits to mark claimed', 'text-emerald-700', cr.claims, c => `<li class="p-2 rounded-lg bg-white border border-emerald-200 text-[11px] text-slate-800"><span class="font-bold">${E(c.cardName)}</span>: ${E(c.title)}, ${E(c.period)} <span class="text-slate-500">(${E(formatMoneyExact(c.amount))} on ${E(c.date)}, ${E(c.how)})</span></li>`);
+    html += sec('Offers to mark redeemed', 'text-emerald-700', cr.redeems, c => `<li class="p-2 rounded-lg bg-white border border-emerald-200 text-[11px] text-slate-800"><span class="font-bold">${E(c.cardName)}</span>: ${E(c.title)} <span class="text-slate-500">(${E(formatMoneyExact(c.amount))} back on ${E(c.date)}, ${E(c.how)})</span></li>`);
+    html += sec('Already marked, no change', 'text-slate-500', cr.already, c => `<li class="text-[11px] text-slate-600">${E(c.cardName)}: ${E(c.title)}</li>`);
+    html += sec('Needs a look', 'text-amber-700', cr.review, c => `<li class="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900"><span class="font-bold">${E(c.cardName)}</span>: ${E(c.label)}<br>${E(c.reason)}</li>`);
+    html += sec('Refunds (information only)', 'text-slate-500', cr.refunds, c => `<li class="text-[11px] text-slate-600">${E(c.cardName)}: ${E(c.label)}</li>`);
+    if (cr.payments) html += `<p class="text-[11px] text-slate-500 mt-2">${cr.payments} payment${cr.payments === 1 ? '' : 's'} noted. Paid status comes from the cards list.</p>`;
+    return html;
+  }
+
+  function renderBankModal() {
+    const planEl = document.getElementById('bank-plan');
+    if (planEl) planEl.innerHTML = renderBankPlanHtml();
+    const manEl = document.getElementById('bank-manual');
+    if (manEl) manEl.innerHTML = renderBankManualHtml(bankPreview);
+    const pvEl = document.getElementById('bank-preview');
+    const applyBtn = document.getElementById('bank-apply-btn');
+    if (pvEl) pvEl.innerHTML = bankPreview ? renderBankPreviewHtml(bankPreview) : '';
+    if (applyBtn) {
+      const n = bankPreview ? bankPreview.rows.filter(r => r.changes.length || Object.keys(r.patch).length).length : 0;
+      const k = bankPreview ? bankPreview.credits.claims.length + bankPreview.credits.redeems.length : 0;
+      applyBtn.classList.toggle('hidden', !bankPreview || !(n || k));
+      applyBtn.textContent = bankPreview ? `Apply${n ? ` ${n} card update${n === 1 ? '' : 's'}` : ''}${n && k ? ' and' : ''}${k ? ` ${k} credit${k === 1 ? '' : 's'}` : ''}` : 'Apply';
+    }
+  }
+
+  function openBankUpdate() {
+    const p = document.getElementById('bank-prompt-text');
+    if (p) p.value = getBankUpdatePrompt();
+    renderBankModal();
+    openModal('modal-bank');
+  }
+
+  function wireBankModal() {
+    document.getElementById('btn-open-bank')?.addEventListener('click', openBankUpdate);
+    document.getElementById('bank-copy-btn')?.addEventListener('click', async () => {
+      const ta = document.getElementById('bank-prompt-text');
+      if (!ta) return;
+      ta.value = getBankUpdatePrompt();
+      try { await navigator.clipboard.writeText(ta.value); }
+      catch (e) { ta.classList.remove('hidden'); ta.select(); try { document.execCommand('copy'); } catch (e2) { /* ignore */ } }
+      showToast('Prompt copied. Paste it into your finance chat.');
+    });
+    document.getElementById('bank-preview-btn')?.addEventListener('click', () => {
+      const text = document.getElementById('bank-input')?.value || '';
+      try {
+        bankPreview = previewBankUpdate(text);
+      } catch (err) {
+        bankPreview = null;
+        showToast(err.message || 'Could not read that JSON.', 'error');
+      }
+      renderBankModal();
+    });
+    document.getElementById('bank-apply-btn')?.addEventListener('click', () => {
+      if (!bankPreview) return;
+      const res = applyBankUpdate(bankPreview);
+      const bits = [];
+      if (res.cardsTouched) bits.push(`${res.cardsTouched} card${res.cardsTouched === 1 ? '' : 's'}`);
+      if (res.claimed) bits.push(`${res.claimed} benefit${res.claimed === 1 ? '' : 's'} claimed`);
+      if (res.redeemed) bits.push(`${res.redeemed} offer${res.redeemed === 1 ? '' : 's'} redeemed`);
+      showToast(`Updated ${bits.join(', ') || 'nothing'}.`);
+      // keep the report: the plan recalculates from the new dates, the manual list stays
+      renderBankModal();
+      const applyBtn = document.getElementById('bank-apply-btn');
+      if (applyBtn) applyBtn.classList.add('hidden');
+    });
+  }
+
   window.PerkPulse = {
     LOYALTY_PROGRAMS,
     SHARED_TRANSFER_PARTNERS,
@@ -3498,6 +4193,13 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
     aiFetchEarningRates,
     aiFetchProtections,
     aiFetchPerks,
-    aiFillAllGaps
+    aiFillAllGaps,
+    parseBankJson,
+    previewBankUpdate,
+    applyBankUpdate,
+    getBankUpdatePrompt,
+    planBankRuns,
+    getBankManualGaps,
+    openBankUpdate
   };
 })();
