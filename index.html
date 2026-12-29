@@ -675,6 +675,14 @@
             lines.push(`  Protections / Insurance Benefits: (none entered manually yet)`);
           }
 
+          const perksCtx = Array.isArray(card.perks) ? card.perks : [];
+          if (perksCtx.length > 0) {
+            lines.push(`  Ongoing Perks & Memberships:`);
+            perksCtx.forEach(p => {
+              lines.push(`    - ${p.name} [${p.type || 'Other'}${p.activation === 'needed' ? ', NOT YET ACTIVATED' : p.activation === 'activated' ? ', activated' : ''}]${p.notes ? `: ${p.notes}` : ''}`);
+            });
+          }
+
           if (includeOffers) {
             const openOffers = (card.offers || []).filter(o => !o.redeemed);
             if (openOffers.length > 0) {
@@ -1123,9 +1131,9 @@
         soon: { title: 'This month', sub: '8 to 30 days', dot: 'bg-amber-500', wrap: 'border-amber-200 bg-amber-50/30' },
         later: { title: 'Coming up', sub: '31 to 90 days, plus once-in-years perks', dot: 'bg-sky-500', wrap: 'border-slate-200 bg-slate-50/60' }
       };
-      const KIND_LABELS = { credit: 'Credit', offer: 'Offer', pay: 'Payment', util: 'Utilization', renewal: 'Fee renewal', bt: 'BT promo', multiyear: 'Multi-year perk' };
+      const KIND_LABELS = { perk: 'Activate', credit: 'Credit', offer: 'Offer', pay: 'Payment', util: 'Utilization', renewal: 'Fee renewal', bt: 'BT promo', multiyear: 'Multi-year perk' };
       const KIND_BADGE = {
-        credit: 'bg-emerald-100 text-emerald-900', offer: 'bg-indigo-100 text-indigo-900', pay: 'bg-rose-100 text-rose-900',
+        perk: 'bg-violet-100 text-violet-900', credit: 'bg-emerald-100 text-emerald-900', offer: 'bg-indigo-100 text-indigo-900', pay: 'bg-rose-100 text-rose-900',
         util: 'bg-amber-100 text-amber-900', renewal: 'bg-slate-200 text-slate-800', bt: 'bg-sky-100 text-sky-900', multiyear: 'bg-teal-100 text-teal-900'
       };
       const SEVERITY_DOT = { high: 'bg-rose-500', medium: 'bg-amber-500', low: 'bg-sky-500', info: 'bg-slate-300' };
@@ -1153,12 +1161,15 @@
         if (dollarKind) valText = it.isCap ? `up to ${fmtVal(it.valueUsd)}` : `+${fmtVal(it.valueUsd)}`;
         else if (it.kind === 'pay') valText = it.valueUsd > 0 ? PP.formatMoneyExact(it.valueUsd) : '';
         else if (it.kind === 'util') valText = `pay ${PP.formatMoney(it.valueUsd)}`;
+        else if (it.kind === 'perk') valText = '';
         else valText = PP.formatMoney(it.valueUsd);
 
         const cid = PP.escapeHtml(it.cardId);
         let primary = '';
         if (it.kind === 'credit' || it.kind === 'multiyear') {
           primary = `<button type="button" data-ac="claim" data-card="${cid}" data-ben="${PP.escapeHtml(it.benefitId)}" data-key="${PP.escapeHtml(it.periodKey)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 text-white hover:bg-emerald-700">Mark claimed</button>`;
+        } else if (it.kind === 'perk') {
+          primary = `<button type="button" data-ac="activate" data-card="${cid}" data-perk="${PP.escapeHtml(it.perkId)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-violet-600 text-white hover:bg-violet-700">Mark activated</button>`;
         } else if (it.kind === 'offer') {
           primary = `<button type="button" data-ac="redeem" data-card="${cid}" data-off="${PP.escapeHtml(it.offerId)}" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 text-white hover:bg-indigo-700">Mark redeemed</button>`;
         } else if (it.kind === 'pay') {
@@ -1213,7 +1224,7 @@
           .filter(x => x.cov.missing.length > 0)
           .sort((a, b) => a.cov.pct - b.cov.pct)
           .slice(0, 6);
-        const aiJobs = PP.state.cards.filter(c => !(c.earningRates || []).length).length + PP.state.cards.filter(c => !(c.protections || []).length).length;
+        const aiJobs = PP.state.cards.filter(c => !(c.earningRates || []).length).length + PP.state.cards.filter(c => !(c.protections || []).length).length + PP.state.cards.filter(c => !(c.perks || []).length && !c.perksCheckedAt).length;
 
         const tile = (label, value, sub, cls) => `
           <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
@@ -1357,6 +1368,13 @@
               PP.saveState(false);
               renderWalletPage();
               PP.showToast(`Marked "${ben.title}" claimed!`);
+            } else if (act === 'activate') {
+              const pk = (card.perks || []).find(p => p.id === btn.dataset.perk);
+              if (!pk) return;
+              pk.activation = 'activated';
+              PP.saveState(false);
+              renderWalletPage();
+              PP.showToast(`Marked "${pk.name}" activated!`);
             } else if (act === 'redeem') {
               const off = (card.offers || []).find(o => o.id === btn.dataset.off);
               if (!off) return;
@@ -1406,7 +1424,7 @@
             const res = await PP.aiFillAllGaps((r, job) => {
               if (status) {
                 if (r.note) status.textContent = r.note;
-                else if (job) status.textContent = `Working on ${job.card.name} (${job.kind === 'rates' ? 'rates' : 'protections'}), ${r.done + 1} of ${r.total}...`;
+                else if (job) status.textContent = `Working on ${job.card.name} (${job.kind === 'rates' ? 'rates' : job.kind === 'perks' ? 'perks' : 'protections'}), ${r.done + 1} of ${r.total}...`;
               }
             });
             renderWalletPage();
@@ -1895,6 +1913,29 @@
               </div>
             `).join('');
 
+        const perks = Array.isArray(card.perks) ? card.perks : [];
+        const perksListHtml = perks.length === 0
+          ? `<div class="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">No perks or memberships yet. Click <strong>Auto-Fetch Perks</strong> to pull things like free memberships, lounge access and elite status, or add your own below.</div>`
+          : perks.map(p => {
+              const act = p.activation === 'needed'
+                ? `<button type="button" data-perk-activate="${PP.escapeHtml(p.id)}" class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-violet-600 text-white hover:bg-violet-700">Needs activation &middot; mark done</button>`
+                : p.activation === 'activated'
+                  ? `<button type="button" data-perk-activate="${PP.escapeHtml(p.id)}" title="Click to mark as not activated" class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-900">&#10003; Activated</button>`
+                  : '';
+              return `
+              <div class="p-3.5 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm font-bold text-slate-900">${PP.escapeHtml(p.name)}</span>
+                    <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">${PP.escapeHtml(p.type || 'Other')}</span>
+                    ${act}${sourceTagHtml(p)}
+                  </div>
+                  ${p.notes ? `<p class="text-xs text-slate-500 mt-1">${PP.escapeHtml(p.notes)}</p>` : ''}
+                </div>
+                <button type="button" data-single-del-perk="${PP.escapeHtml(p.id)}" class="px-2 py-1 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 shrink-0">&#10005;</button>
+              </div>`;
+            }).join('');
+
         const prots = Array.isArray(card.protections) ? card.protections : [];
         const protsListHtml = prots.length === 0
           ? `<div class="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">No protections added yet (e.g., Rental Car Insurance, Extended Warranty, Return Protection). Click <strong>+ Manage Protections</strong> to add or auto-fetch with AI.</div>`
@@ -2145,6 +2186,29 @@
                 <div class="space-y-2">${protsListHtml}</div>
               </div>
             </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-2xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-base font-extrabold text-slate-900">Perks &amp; Memberships</h2>
+                  <p class="text-xs text-slate-500">Ongoing perks that are not a dollar credit: free memberships, lounge access, status, discounts</p>
+                </div>
+                <button type="button" id="btn-single-fetch-perks" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-violet-600 text-white hover:bg-violet-700">Auto-Fetch Perks</button>
+              </div>
+              <div id="perks-ai-feedback" class="text-[11px] font-semibold empty:hidden"></div>
+              <div class="space-y-2">${perksListHtml}</div>
+              <form id="form-single-perk" class="grid grid-cols-1 sm:grid-cols-12 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <input type="text" id="perk-new-name" required placeholder="Perk name (e.g. Peloton membership)" class="sm:col-span-5 px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+                <select id="perk-new-type" class="sm:col-span-2 px-2 py-2 rounded-lg border border-slate-300 text-xs">
+                  <option>Membership</option><option>Access</option><option>Status</option><option>Discount</option><option>Other</option>
+                </select>
+                <select id="perk-new-activation" class="sm:col-span-3 px-2 py-2 rounded-lg border border-slate-300 text-xs">
+                  <option value="none">No activation needed</option><option value="needed">Needs activation</option><option value="activated">Already activated</option>
+                </select>
+                <button type="submit" class="sm:col-span-2 px-3 py-2 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-indigo-600">+ Add</button>
+                <input type="text" id="perk-new-notes" placeholder="Notes (optional)" class="sm:col-span-12 px-3 py-2 rounded-lg border border-slate-300 text-xs" />
+              </form>
+            </div>
           </div>
         `;
 
@@ -2164,6 +2228,60 @@
 
         container.querySelectorAll('[data-quick-paid]').forEach(btn => {
           btn.addEventListener('click', () => toggleCardPaid(card));
+        });
+
+        container.querySelectorAll('[data-perk-activate]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const pk = (card.perks || []).find(p => p.id === btn.dataset.perkActivate);
+            if (!pk) return;
+            pk.activation = pk.activation === 'activated' ? 'needed' : 'activated';
+            PP.saveState(false);
+            renderWalletPage();
+          });
+        });
+        container.querySelectorAll('[data-single-del-perk]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (!confirm('Remove this perk?')) return;
+            card.perks = (card.perks || []).filter(p => p.id !== btn.dataset.singleDelPerk);
+            PP.saveState(false);
+            renderWalletPage();
+            PP.showToast('Perk removed.', 'info');
+          });
+        });
+        document.getElementById('form-single-perk')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = document.getElementById('perk-new-name').value.trim();
+          if (!name) return;
+          if (!Array.isArray(card.perks)) card.perks = [];
+          card.perks.push({
+            id: `perk_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+            name,
+            type: document.getElementById('perk-new-type').value,
+            activation: document.getElementById('perk-new-activation').value,
+            notes: document.getElementById('perk-new-notes').value.trim()
+          });
+          card.perksCheckedAt = card.perksCheckedAt || PP.getTodayIsoDate();
+          PP.saveState(false);
+          renderWalletPage();
+          PP.showToast('Perk added.');
+        });
+        document.getElementById('btn-single-fetch-perks')?.addEventListener('click', async (e) => {
+          const btn = e.currentTarget;
+          const fb = document.getElementById('perks-ai-feedback');
+          btn.disabled = true;
+          const old = btn.textContent;
+          btn.textContent = 'Searching...';
+          if (fb) { fb.className = 'text-[11px] font-semibold text-indigo-700'; fb.textContent = 'Looking up this card\'s perks...'; }
+          try {
+            const res = await PP.aiFetchPerks(card);
+            PP.saveState(false);
+            renderWalletPage();
+            PP.showToast(res.added ? `Added ${res.added} perk${res.added === 1 ? '' : 's'}. ${res.grounded ? 'Used live web search.' : 'From AI memory, please verify.'}` : 'No new perks found.', res.added ? 'success' : 'info');
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = old;
+            if (fb) { fb.className = 'text-[11px] font-semibold text-rose-700'; fb.textContent = err.message === 'NO_API_KEY' ? 'Add an AI key (Gemini or a backup provider) in API & Sync first.' : `Could not fetch perks: ${err.message}`; }
+          }
         });
 
         container.querySelectorAll('[data-single-del-rate]').forEach(btn => {
