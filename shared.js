@@ -1227,6 +1227,52 @@
     return { checks, have, total: checks.length, pct: Math.round((have / checks.length) * 100), missing: checks.filter(c => !c.ok) };
   }
 
+  // ---- card age (from the "opened on" date) ---------------------------------
+  function cardAgeMonths(card) {
+    const iso = card && card.openedOn;
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+    const d = parseIsoLocal(iso);
+    if (!d) return null;
+    const t = getTodayLocal();
+    let months = (t.getFullYear() - d.getFullYear()) * 12 + (t.getMonth() - d.getMonth());
+    if (t.getDate() < d.getDate()) months -= 1;
+    return months < 0 ? 0 : months;
+  }
+  function formatAgeMonths(m) {
+    if (m === null || m === undefined) return '';
+    const y = Math.floor(m / 12), r = m % 12;
+    if (y === 0) return `${r}m`;
+    return r === 0 ? `${y}y` : `${y}y ${r}m`;
+  }
+  // Green for the oldest card, fading to yellow for the newest.
+  function ageColorStyle(frac) {
+    const f = Math.max(0, Math.min(1, frac));
+    const hue = Math.round(48 + (140 - 48) * f);          // 48 = yellow, 140 = green
+    return { hue, style: `background:hsl(${hue} 78% ${90 - 4 * f}%);color:hsl(${hue} 80% 20%);border:1px solid hsl(${hue} 60% 62%)`, dot: `hsl(${hue} 70% 45%)` };
+  }
+  function getCreditAgeSummary(cards) {
+    const list = (cards || []).map(c => ({ card: c, months: cardAgeMonths(c) }));
+    const dated = list.filter(x => x.months !== null);
+    const out = { total: list.length, datedCount: dated.length, byId: {}, oldest: null, newest: null, avgMonths: null, missing: list.filter(x => x.months === null).map(x => x.card.name) };
+    if (!dated.length) return out;
+    const max = Math.max(...dated.map(x => x.months)), min = Math.min(...dated.map(x => x.months));
+    dated.forEach(x => {
+      const frac = max === min ? 1 : (x.months - min) / (max - min);
+      out.byId[x.card.id] = { months: x.months, label: formatAgeMonths(x.months), frac, color: ageColorStyle(frac) };
+    });
+    const sorted = dated.slice().sort((a, b) => b.months - a.months);
+    out.oldest = { name: sorted[0].card.name, months: sorted[0].months, label: formatAgeMonths(sorted[0].months) };
+    const nw = sorted[sorted.length - 1];
+    out.newest = { name: nw.card.name, months: nw.months, label: formatAgeMonths(nw.months) };
+    out.avgMonths = Math.round(dated.reduce((s2, x) => s2 + x.months, 0) / dated.length);
+    out.avgLabel = formatAgeMonths(out.avgMonths);
+    return out;
+  }
+  function getCardAgeBadge(card, cards) {
+    const sum = getCreditAgeSummary(cards || state.cards);
+    return sum.byId[card.id] || null;
+  }
+
   function getPortfolioCoverage(cards) {
     let have = 0, total = 0;
     for (const c of (cards || [])) {
@@ -1568,6 +1614,7 @@
         currencyId,
         creditLimit: Math.max(0, Number(c.creditLimit) || 0),
         feePaidDate: typeof c.feePaidDate === 'string' ? c.feePaidDate : '',
+        openedOn: typeof c.openedOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.openedOn) ? c.openedOn : '',
         balanceTransfer: normalizeBalanceTransfer(c.balanceTransfer),
         pointsHistory: c.pointsHistory && typeof c.pointsHistory === 'object' ? c.pointsHistory : {},
         benefits: Array.isArray(c.benefits) ? c.benefits.map(b => ({
@@ -1702,6 +1749,29 @@
   const GROUNDING_COOLDOWN_MS = 10 * 60 * 1000;
   let groundingBlockedUntil = 0;
 
+  // fetch with a time limit and optional cancel, so a stalled provider can never leave the UI spinning.
+  const AI_TIMEOUT_MS = 40 * 1000;
+  async function aiFetch(url, init, o = {}) {
+    const ms = o.ms || AI_TIMEOUT_MS;
+    const label = o.label || 'The AI service';
+    if (o.signal && o.signal.aborted) { const e = new Error('Cancelled.'); e.kind = 'cancelled'; throw e; }
+    const ctl = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, ms);
+    const onAbort = () => ctl.abort();
+    if (o.signal) o.signal.addEventListener('abort', onAbort);
+    try {
+      return await fetch(url, Object.assign({}, init, { signal: ctl.signal }));
+    } catch (err) {
+      if (timedOut) { const e = new Error(`${label} did not answer within ${Math.round(ms / 1000)} seconds.`); e.kind = 'timeout'; throw e; }
+      if (o.signal && o.signal.aborted) { const e = new Error('Cancelled.'); e.kind = 'cancelled'; throw e; }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      if (o.signal) o.signal.removeEventListener('abort', onAbort);
+    }
+  }
+
   // Returns { text, grounded }. With opts.grounded the call asks Gemini to use Google Search so
   // benefit details are current instead of recalled from training data; falls back gracefully.
   async function callGeminiPromptEx(promptText, opts = {}) {
@@ -1718,7 +1788,8 @@
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const body = { contents: [{ parts: [{ text: promptText }] }] };
       if (withSearch) body.tools = [{ google_search: {} }];
-      return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return aiFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+        { ms: withSearch ? 55000 : 40000, signal: opts.signal, label: 'Gemini' });
     };
 
     let res = null;
@@ -1753,7 +1824,9 @@
         err.code = 'QUOTA';
         throw err;
       }
-      throw new Error(`Gemini API HTTP ${status}: ${lastErrBody.slice(0, 140)}`);
+      const ge = new Error(`Gemini HTTP ${status}: ${lastErrBody.replace(/\s+/g, ' ').slice(0, 140)}`);
+      ge.kind = classifyAiError(null, Number(status) || 0);
+      throw ge;
     }
 
     const data = await res.json();
@@ -1819,7 +1892,7 @@
     if (err && err.code === 'QUOTA') return 'quota';
     if (status === 429 || status === 402) return 'quota';
     if (status === 401 || status === 403) return 'auth';
-    if (status >= 500 || status === 408) return 'down';
+    if (status >= 500 || status === 408 || status === 413) return 'down';
     if (err && err.name === 'TypeError') return 'network';
     return 'error';
   }
@@ -1832,7 +1905,7 @@
     const def = AI_PROVIDERS[id];
     const url = def.url.replace(/\/chat\/completions$/, '/models');
     try {
-      const res = await fetch(url, { headers: { 'Authorization': `Bearer ${getAiKey(id, cfg)}` } });
+      const res = await aiFetch(url, { headers: { 'Authorization': `Bearer ${getAiKey(id, cfg)}` } }, { ms: 15000, label: def.label });
       if (!res.ok) return [];
       const data = await res.json();
       let list = (data.data || []).map(m => m.id).filter(m => m && !NOT_CHAT_MODEL.test(m));
@@ -1846,7 +1919,7 @@
   }
 
   // OpenAI-style chat completions (Groq, OpenRouter). Tries each model until one answers.
-  async function callOpenAiCompatible(id, promptText, cfg) {
+  async function callOpenAiCompatible(id, promptText, cfg, opts = {}) {
     const def = AI_PROVIDERS[id];
     const key = getAiKey(id, cfg);
     const custom = String(cfg.models[id] || '').trim();
@@ -1859,12 +1932,13 @@
       tried.add(model);
       let res;
       try {
-        res = await fetch(def.url, {
+        res = await aiFetch(def.url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
           body: JSON.stringify({ model, messages: [{ role: 'user', content: promptText }], temperature: 0.2 })
-        });
+        }, { ms: AI_TIMEOUT_MS, signal: opts.signal, label: def.label });
       } catch (e) {
+        if (e.kind === 'timeout' || e.kind === 'cancelled') throw e;
         const err = new Error(`${def.label}: could not connect (offline, or the browser blocked the call).`);
         err.kind = 'network';
         throw err;
@@ -1917,6 +1991,10 @@
         continue;
       }
       try {
+        if (opts.signal && opts.signal.aborted) { const ce = new Error('Cancelled.'); ce.kind = 'cancelled'; throw ce; }
+        if (typeof opts.onStatus === 'function') {
+          try { opts.onStatus(tried.some(t => t.kind !== 'cooldown') ? `${AI_PROVIDERS[tried.filter(t => t.kind !== 'cooldown').pop().id].label} failed, trying ${AI_PROVIDERS[id].label}...` : `Asking ${AI_PROVIDERS[id].label}...`); } catch (e) { /* ignore */ }
+        }
         let out;
         if (id === 'gemini') {
           out = await callGeminiPromptEx(promptText, opts);
@@ -1925,7 +2003,7 @@
           const p = opts.grounded
             ? promptText + '\n\n(You cannot browse the web. Use only details you are confident about for this exact card and leave out anything uncertain.)'
             : promptText;
-          const r = await callOpenAiCompatible(id, p, cfg);
+          const r = await callOpenAiCompatible(id, p, cfg, opts);
           out = { text: r.text, grounded: false };
         }
         if (!String(out.text || '').trim()) { const e = new Error(`${AI_PROVIDERS[id].label}: empty answer`); e.kind = 'error'; throw e; }
@@ -1937,9 +2015,11 @@
         }
         return { text: out.text, grounded: out.grounded, provider: id };
       } catch (err) {
+        if (err.kind === 'cancelled') throw err;
         if (err.message === 'NO_API_KEY') { tried.push({ id, kind: 'auth' }); continue; }
         const kind = err.kind || classifyAiError(err, 0);
         tried.push({ id, kind, msg: err.message });
+        if (kind === 'timeout') { blockProvider(id, 90 * 1000); continue; }
         if (kind === 'quota' || kind === 'down') blockProvider(id);
         else if (kind === 'auth') blockProvider(id, AI_COOLDOWN_MAX_MS);
         else if (kind === 'network') blockProvider(id, 5 * 60 * 1000);
@@ -1954,13 +2034,15 @@
     if (names(['auth'])) parts.push(`${names(['auth'])}: key rejected`);
     if (names(['network'])) parts.push(`${names(['network'])}: blocked by the browser or offline`);
     if (names(['down', 'error'])) parts.push(`${names(['down', 'error'])}: service error`);
+    if (names(['timeout'])) parts.push(`${names(['timeout'])}: too slow to answer`);
     let e;
     if (allQuota) {
       e = new Error(`All your AI providers are at their free limit right now (${configured.map(i => AI_PROVIDERS[i].label).join(', ')}). Wait a few minutes and try again, or add another free provider in API & Sync.`);
       e.code = 'QUOTA';
       e.retryInMs = Number.isFinite(soonest) ? soonest : AI_COOLDOWN_BASE_MS;
     } else {
-      e = new Error(`AI request failed. ${parts.join('; ')}.`);
+      const detail = tried.filter(t => t.msg).map(t => t.msg.replace(/\s+/g, ' ').slice(0, 110)).join(' | ');
+      e = new Error(`AI request failed. ${parts.join('; ')}.${detail ? ' Details: ' + detail : ''}`);
       e.code = tried.some(t => t.kind === 'quota' || t.kind === 'cooldown') ? 'QUOTA' : 'FAILED';
       e.retryInMs = Number.isFinite(soonest) ? soonest : AI_COOLDOWN_BASE_MS;
     }
@@ -2344,6 +2426,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
       document.getElementById('ai-prev-credit-limit').value = String(pendingAiCard.creditLimit);
       document.getElementById('ai-prev-points').value = '0';
       document.getElementById('ai-prev-fee-date').value = '';
+      const aiOp = document.getElementById('ai-prev-opened'); if (aiOp) aiOp.value = '';
       populateBalanceTransferForm('ai', null);
 
       document.getElementById('ai-prev-benefits-list').innerHTML = pendingAiCard.benefits.length === 0
@@ -2674,6 +2757,10 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                       <input type="date" id="ai-prev-fee-date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono-num bg-white" />
                     </div>
                     <div>
+                      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Opened On</label>
+                      <input type="date" id="ai-prev-opened" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono-num bg-white" />
+                    </div>
+                    <div>
                       <label class="block text-[11px] font-semibold text-slate-600 mb-1">Starting Points</label>
                       <input type="number" id="ai-prev-points" value="0" min="0" step="100" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono-num font-bold bg-white" />
                     </div>
@@ -2760,6 +2847,10 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Annual Fee Paid Date</label>
                   <input type="date" id="man-card-fee-date" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Opened On (date you got the card)</label>
+                  <input type="date" id="man-card-opened" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Starting Points Balance</label>
@@ -2870,6 +2961,10 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Annual Fee Paid Date</label>
                   <input type="date" id="edit-card-fee-date" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Opened On (date you got the card)</label>
+                  <input type="date" id="edit-card-opened" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Points / Miles Currency</label>
@@ -2996,6 +3091,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
     document.getElementById('edit-card-credit-limit').value = card.creditLimit ?? 0;
     document.getElementById('edit-card-fee').value = card.annualFee;
     document.getElementById('edit-card-fee-date').value = card.feePaidDate || '';
+    document.getElementById('edit-card-opened').value = card.openedOn || '';
     populateCurrencySelect(document.getElementById('edit-card-currency'), card.currencyId);
     document.getElementById('edit-card-color').value = card.color || 'from-blue-900 to-slate-900';
     populateBalanceTransferForm('edit', card.balanceTransfer);
@@ -3392,6 +3488,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
       pendingAiCard.creditLimit = Math.max(0, Number(document.getElementById('ai-prev-credit-limit').value) || 0);
       pendingAiCard.pointsHistory[state.activeMonth] = Math.max(0, Math.round(Number(document.getElementById('ai-prev-points').value) || 0));
       pendingAiCard.feePaidDate = document.getElementById('ai-prev-fee-date').value.trim();
+      pendingAiCard.openedOn = document.getElementById('ai-prev-opened')?.value.trim() || '';
       pendingAiCard.balanceTransfer = readBalanceTransferFromForm('ai');
       state.cards.push(pendingAiCard);
       state.selectedView = pendingAiCard.id;
@@ -3411,6 +3508,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
         creditLimit: Math.max(0, Number(document.getElementById('man-card-credit-limit').value) || 0),
         annualFee: Math.max(0, Number(document.getElementById('man-card-fee').value) || 0),
         feePaidDate: document.getElementById('man-card-fee-date').value.trim(),
+        openedOn: document.getElementById('man-card-opened')?.value.trim() || '',
         balanceTransfer: readBalanceTransferFromForm('man'),
         currencyId: document.getElementById('man-card-currency').value,
         color: document.getElementById('man-card-color').value,
@@ -3439,6 +3537,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
       card.creditLimit = Math.max(0, Number(document.getElementById('edit-card-credit-limit').value) || 0);
       card.annualFee = Math.max(0, Number(document.getElementById('edit-card-fee').value) || 0);
       card.feePaidDate = document.getElementById('edit-card-fee-date').value.trim();
+      card.openedOn = document.getElementById('edit-card-opened')?.value.trim() || '';
       card.currencyId = document.getElementById('edit-card-currency').value;
       card.color = document.getElementById('edit-card-color').value;
       card.balanceTransfer = readBalanceTransferFromForm('edit');
@@ -4141,6 +4240,10 @@ ${offs.join('\n') || '- (none)'}
     formatYmShort,
     formatShortDate,
     getPeriodKey,
+    cardAgeMonths,
+    formatAgeMonths,
+    getCreditAgeSummary,
+    getCardAgeBadge,
     getPeriodDisplay,
     getAnnualMultiplier,
     getOffsetDateStr,
