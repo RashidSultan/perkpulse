@@ -2604,6 +2604,34 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
           </div>
         </div>
 
+        <!-- MODAL: CREDIT REPORT IMPORT -->
+        <div id="modal-creport" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-3xl w-full overflow-hidden my-auto">
+            <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+              <div>
+                <h2 class="text-lg font-bold">Import from credit report</h2>
+                <p class="text-xs text-slate-300">One-time: fill in opened dates and credit limits, and add cards you are missing</p>
+              </div>
+              <button type="button" data-close-modal="modal-creport" class="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">&#10005;</button>
+            </div>
+            <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+              <section class="space-y-2">
+                <h3 class="text-sm font-bold text-slate-900">1. Paste the JSON</h3>
+                <textarea id="creport-input" rows="4" placeholder="Paste the credit report JSON here" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono-num"></textarea>
+                <div class="flex justify-end"><button type="button" id="creport-read-btn" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700">Read accounts</button></div>
+              </section>
+              <section id="creport-rows" class="space-y-2"></section>
+            </div>
+            <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+              <span id="creport-status" class="text-xs font-semibold text-slate-500"></span>
+              <div class="flex gap-2">
+                <button type="button" data-close-modal="modal-creport" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200">Close</button>
+                <button type="button" id="creport-apply-btn" class="hidden px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">Apply</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- MODAL: API & SYNC -->
         <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true">
           <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full overflow-hidden my-auto">
@@ -3283,6 +3311,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
     document.getElementById('btn-open-settings')?.addEventListener('click', () => openModal('modal-settings'));
     document.getElementById('btn-open-backup')?.addEventListener('click', () => openModal('modal-backup'));
     wireBankModal();
+    wireCreditReportModal();
 
     document.querySelectorAll('[data-close-modal]').forEach(btn => {
       btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
@@ -4243,6 +4272,138 @@ ${offs.join('\n') || '- (none)'}
     });
   }
 
+
+  // ---- one-time credit report import -----------------------------------------
+  let crRows = null;   // [{ acct, choice }]
+  function parseCreditReportJson(text) {
+    let t = String(text || '').trim();
+    if (!t) throw new Error('Paste the credit report JSON first.');
+    t = t.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/, '').trim();
+    let data;
+    try { data = JSON.parse(t); } catch (e) {
+      const a = t.indexOf('{'), z = t.lastIndexOf('}');
+      if (a < 0 || z <= a) throw new Error("That doesn't look like JSON.");
+      try { data = JSON.parse(t.slice(a, z + 1)); } catch (e2) { throw new Error("That JSON couldn't be read."); }
+    }
+    const list = Array.isArray(data) ? data : (data && (data.accounts || data.creditReport));
+    if (!Array.isArray(list) || !list.length) throw new Error('No accounts found. Expected an "accounts" list.');
+    return list.filter(a => a && typeof a === 'object').map(a => {
+      const limit = bankNum(a.limit);
+      return {
+        label: String(a.label || a.issuer || 'Account'),
+        issuer: String(a.issuer || ''),
+        opened: bankIso(a.opened),
+        limit: limit !== null && limit > 0 ? limit : null,
+        balance: bankNum(a.balance),
+        status: /closed/i.test(String(a.status || '')) ? 'closed' : 'open',
+        closedOn: bankIso(a.closedOn),
+        type: String(a.type || ''),
+        guess: String(a.guess || ''),
+        hint: String(a.hint || ''),
+        suggestedName: String(a.suggestedName || '')
+      };
+    });
+  }
+  function buildCreditReportRows(accts) {
+    return accts.map(acct => {
+      let choice = '';
+      if (acct.guess) { const m = matchBankEntry({ id: null, name: acct.guess }); if (m.card) choice = m.card.id; }
+      if (!choice && acct.status === 'open' && acct.suggestedName) choice = '__new__';
+      return { acct, choice };
+    });
+  }
+  function crRowChange(r) {
+    const a = r.acct;
+    if (!r.choice) return { text: 'Skipped', cls: 'text-slate-400' };
+    if (r.choice === '__new__') return { text: `New card: ${a.suggestedName || a.label}${a.opened ? ', opened ' + a.opened : ''}${a.limit ? ', limit ' + formatMoney(a.limit) : ''}`, cls: 'text-indigo-700' };
+    const c = state.cards.find(x => x.id === r.choice);
+    if (!c) return { text: 'Card not found', cls: 'text-rose-700' };
+    const bits = [];
+    if (a.opened) bits.push(c.openedOn === a.opened ? 'opened date already set' : `opened ${c.openedOn ? c.openedOn + ' to ' : ''}${a.opened}`);
+    if (a.limit) bits.push(Math.abs((Number(c.creditLimit) || 0) - a.limit) < 1 ? 'limit already set' : `limit ${(Number(c.creditLimit) || 0) > 0 ? formatMoney(Number(c.creditLimit)) + ' to ' : ''}${formatMoney(a.limit)}`);
+    return { text: bits.join('; ') || 'nothing to change', cls: 'text-emerald-700' };
+  }
+  function renderCreditReportModal() {
+    const box = document.getElementById('creport-rows');
+    const apply = document.getElementById('creport-apply-btn');
+    const status = document.getElementById('creport-status');
+    if (!box) return;
+    if (!crRows) { box.innerHTML = ''; apply && apply.classList.add('hidden'); if (status) status.textContent = ''; return; }
+    const E = PerkEsc;
+    const used = {};
+    crRows.forEach(r => { if (r.choice && r.choice !== '__new__') used[r.choice] = (used[r.choice] || 0) + 1; });
+    const dupes = Object.keys(used).filter(k => used[k] > 1);
+    const opts = (sel) => `<option value="">Skip</option><option value="__new__"${sel === '__new__' ? ' selected' : ''}>+ Add as a new card</option>` +
+      state.cards.map(c => `<option value="${E(c.id)}"${sel === c.id ? ' selected' : ''}>${E(c.name)}</option>`).join('');
+    box.innerHTML = `<h3 class="text-sm font-bold text-slate-900">2. Match each account to your cards</h3>
+      <p class="text-xs text-slate-600">The report has no card names, only issuer, open date and limit. Pick the card for each account, or leave it on Skip.</p>` +
+      crRows.map((r, i) => {
+        const a = r.acct, ch = crRowChange(r), dup = r.choice && r.choice !== '__new__' && dupes.includes(r.choice);
+        return `<div class="p-3 rounded-xl border ${dup ? 'border-rose-300 bg-rose-50' : a.status === 'closed' ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white'}">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-slate-900">${E(a.label)} <span class="font-normal text-slate-500">${a.type ? E(a.type) : ''}</span>${a.status === 'closed' ? ' <span class="px-1.5 py-0.5 rounded bg-slate-200 text-[10px] font-bold text-slate-600">closed</span>' : ''}</div>
+              <div class="text-[11px] text-slate-600 font-mono-num">opened ${E(a.opened || '?')} &bull; limit ${a.limit ? E(formatMoney(a.limit)) : 'none reported'}${a.balance !== null ? ' &bull; reported balance ' + E(formatMoney(a.balance)) : ''}</div>
+              ${a.hint ? `<div class="text-[11px] text-amber-700 mt-0.5">${E(a.hint)}</div>` : ''}
+            </div>
+            <select data-creport-row="${i}" class="px-2 py-1.5 rounded-lg border border-slate-300 text-xs max-w-[15rem]">${opts(r.choice)}</select>
+          </div>
+          <div class="text-[11px] mt-1 font-semibold ${dup ? 'text-rose-700' : ch.cls}">${dup ? 'Two accounts are set to the same card. Change one.' : E(ch.text)}</div>
+        </div>`;
+      }).join('');
+    const n = crRows.filter(r => r.choice).length;
+    if (apply) { apply.classList.toggle('hidden', !n || dupes.length > 0); apply.textContent = `Apply ${n} account${n === 1 ? '' : 's'}`; }
+    if (status) status.textContent = dupes.length ? 'Fix the highlighted rows first.' : `${n} of ${crRows.length} accounts will be used.`;
+    box.querySelectorAll('[data-creport-row]').forEach(sel => sel.addEventListener('change', () => {
+      crRows[Number(sel.dataset.creportRow)].choice = sel.value;
+      renderCreditReportModal();
+    }));
+  }
+  function applyCreditReport() {
+    let updated = 0, added = 0;
+    (crRows || []).forEach((r, i) => {
+      const a = r.acct;
+      if (!r.choice) return;
+      if (r.choice === '__new__') {
+        const name = a.suggestedName || `${a.label} card${a.opened ? ' (' + a.opened.slice(0, 4) + ')' : ''}`;
+        state.cards.push({
+          id: `card_${Date.now()}_${i}`, name, issuer: a.issuer || a.label, creditLimit: a.limit || 0, annualFee: 0, feePaidDate: '',
+          openedOn: a.opened || '', balanceTransfer: createDefaultBalanceTransfer(), currencyId: 'cashback', color: 'from-slate-800 to-slate-950',
+          pointsHistory: {}, benefits: [], offers: []
+        });
+        added++;
+        return;
+      }
+      const c = state.cards.find(x => x.id === r.choice);
+      if (!c) return;
+      if (a.opened) c.openedOn = a.opened;
+      if (a.limit) c.creditLimit = a.limit;
+      updated++;
+    });
+    state.cards = normalizeCards(state.cards);
+    saveState(false);
+    onStateUpdated();
+    return { updated, added };
+  }
+  function openCreditReportImport() {
+    crRows = null;
+    const ta = document.getElementById('creport-input'); if (ta) ta.value = '';
+    renderCreditReportModal();
+    openModal('modal-creport');
+  }
+  function wireCreditReportModal() {
+    document.getElementById('creport-read-btn')?.addEventListener('click', () => {
+      try { crRows = buildCreditReportRows(parseCreditReportJson(document.getElementById('creport-input')?.value || '')); }
+      catch (err) { crRows = null; showToast(err.message || 'Could not read that JSON.', 'error'); }
+      renderCreditReportModal();
+    });
+    document.getElementById('creport-apply-btn')?.addEventListener('click', () => {
+      const res = applyCreditReport();
+      showToast(`Updated ${res.updated} card${res.updated === 1 ? '' : 's'}${res.added ? `, added ${res.added}` : ''}.`);
+      closeModal('modal-creport');
+    });
+  }
+
   window.PerkPulse = {
     LOYALTY_PROGRAMS,
     SHARED_TRANSFER_PARTNERS,
@@ -4300,6 +4461,10 @@ ${offs.join('\n') || '- (none)'}
     getEnhancedCardUtil,
     getEnhancedPortfolioCreditSummary,
     getPayDueInfo,
+    parseCreditReportJson,
+    buildCreditReportRows,
+    applyCreditReport,
+    openCreditReportImport,
     getPaydownToTarget,
     formatUtilPct,
     getActionItems,

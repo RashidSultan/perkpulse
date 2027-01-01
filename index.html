@@ -550,7 +550,7 @@
   <div id="shared-modals-mount"></div>
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
 
-  <script src="shared.js?v=20270101b"></script>
+  <script src="shared.js?v=20270101c"></script>
   <script>
     (function () {
       'use strict';
@@ -952,7 +952,7 @@
       function renderCreditAgeStrip() {
         const sum = PP.getCreditAgeSummary(PP.state.cards);
         if (!sum.datedCount) {
-          return `<div class="mt-3.5 bg-white rounded-2xl border border-dashed border-slate-300 p-4 text-xs text-slate-600"><span class="font-bold text-slate-800">Credit age:</span> add the date you opened each card (Edit on a card, "Opened On") to see your oldest card and average account age.</div>`;
+          return `<div class="mt-3.5 bg-white rounded-2xl border border-dashed border-slate-300 p-4 text-xs text-slate-600"><span class="font-bold text-slate-800">Credit age:</span> add the date you opened each card (Edit on a card, "Opened On") to see your oldest card and average account age. <button type="button" data-open-creport class="font-bold text-indigo-600 hover:underline">Import them from a credit report</button></div>`;
         }
         const E = PP.escapeHtml;
         const sorted = PP.state.cards.map(c => ({ c, b: PP.getCardAgeBadge(c) })).filter(x => x.b).sort((a, z) => z.b.months - a.b.months);
@@ -971,6 +971,7 @@
             <div class="flex gap-0.5 mt-3">${bar}</div>
             <div class="flex justify-between text-[10px] text-slate-400 mt-1"><span>Oldest</span><span>Newest</span></div>
             ${sum.missing.length ? `<p class="text-[11px] text-slate-500 mt-2">No opened date yet: ${sum.missing.map(E).join(', ')}.</p>` : ''}
+            <button type="button" data-open-creport class="mt-2 text-[11px] font-bold text-indigo-600 hover:underline">Import dates and limits from a credit report</button>
           </div>`;
       }
 
@@ -1074,6 +1075,7 @@
           </div>
           ${renderCreditAgeStrip()}
         `;
+        el.querySelector('[data-open-creport]')?.addEventListener('click', () => PP.openCreditReportImport());
       }
 
       // -----------------------------------------------------------------------
