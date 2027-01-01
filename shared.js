@@ -2750,7 +2750,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                   <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
                       <label class="block text-[11px] font-semibold text-slate-600 mb-1">Total Credit Limit ($)</label>
-                      <input type="number" id="ai-prev-credit-limit" value="15000" min="0" step="500" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono-num font-bold bg-white" />
+                      <input type="number" id="ai-prev-credit-limit" value="15000" min="0" step="1" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono-num font-bold bg-white" />
                     </div>
                     <div>
                       <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fee Paid Date</label>
@@ -2762,7 +2762,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                     </div>
                     <div>
                       <label class="block text-[11px] font-semibold text-slate-600 mb-1">Starting Points</label>
-                      <input type="number" id="ai-prev-points" value="0" min="0" step="100" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono-num font-bold bg-white" />
+                      <input type="number" id="ai-prev-points" value="0" min="0" step="1" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono-num font-bold bg-white" />
                     </div>
                   </div>
                 </div>
@@ -2838,7 +2838,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Total Credit Limit ($)</label>
-                  <input type="number" id="man-card-credit-limit" value="15000" min="0" step="500" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
+                  <input type="number" id="man-card-credit-limit" value="15000" min="0" step="1" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Annual Fee ($)</label>
@@ -2854,7 +2854,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Starting Points Balance</label>
-                  <input type="number" id="man-card-points" value="0" min="0" step="100" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
+                  <input type="number" id="man-card-points" value="0" min="0" step="1" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Points Currency</label>
@@ -2952,7 +2952,7 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Total Credit Limit ($)</label>
-                  <input type="number" id="edit-card-credit-limit" min="0" step="500" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
+                  <input type="number" id="edit-card-credit-limit" min="0" step="1" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-mono-num" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-slate-700 mb-1">Annual Fee ($)</label>

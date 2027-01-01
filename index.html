@@ -2140,7 +2140,7 @@
                     Balance for ${PP.formatYmLabel(PP.state.activeMonth)}${val.carried ? ` <span class="font-normal text-amber-700">(carried from ${PP.formatYmShort(val.fromYm)}. Press Update to confirm)</span>` : ''}
                   </label>
                   <div class="flex items-center gap-2">
-                    <input type="number" id="input-card-month-points" value="${val.pts}" min="0" step="100" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-base font-extrabold font-mono-num text-slate-900" />
+                    <input type="number" id="input-card-month-points" value="${val.pts}" min="0" step="1" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-base font-extrabold font-mono-num text-slate-900" />
                     <button type="button" id="btn-save-card-points" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shrink-0">Update</button>
                   </div>
                 </div>
