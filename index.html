@@ -550,7 +550,7 @@
   <div id="shared-modals-mount"></div>
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
 
-  <script src="shared.js"></script>
+  <script src="shared.js?v=20270101b"></script>
   <script>
     (function () {
       'use strict';
@@ -1567,7 +1567,7 @@
 
       // Amount to pay. With a promo balance transfer only the minimum is due, not the whole balance.
       function payAmountHtml(card, due, withGap) {
-        const pd = PP.getPayDueInfo(card);
+        const pd = typeof PP.getPayDueInfo === 'function' ? PP.getPayDueInfo(card) : { partial: false };
         const gap = withGap ? ' ml-1' : '';
         if (pd.partial) {
           const amt = pd.amount > 0 ? `<span class="font-mono-num font-bold text-slate-900${gap}">${PP.formatMoneyExact(pd.amount)}</span> <span class="text-[10px] font-semibold text-slate-500">${PP.escapeHtml(pd.label.toLowerCase())}</span>` : `<span class="text-[10px] font-semibold text-slate-600${gap}">minimum only</span>`;
@@ -3279,8 +3279,9 @@ ${question}`;
           return;
         }
 
-        renderDueDateAlertBanner();
-        renderRenewalAlertBanner();
+        // A problem in a banner must never stop the cards from showing.
+        try { renderDueDateAlertBanner(); } catch (e) { console.error('Due banner failed', e); }
+        try { renderRenewalAlertBanner(); } catch (e) { console.error('Renewal banner failed', e); }
 
         if (PP.state.selectedView !== 'portfolio') {
           const activeCard = PP.state.cards.find(c => c.id === PP.state.selectedView);
