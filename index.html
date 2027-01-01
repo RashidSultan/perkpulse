@@ -1116,7 +1116,7 @@
                     ${PP.escapeHtml(card.name)}
                   </button>
                   <span class="font-semibold">${due.countdownText} (${due.dateLabel})</span>
-                  ${due.statementBalance > 0 ? `<span class="font-mono-num font-bold text-slate-900">${PP.formatMoneyExact(due.statementBalance)}</span>` : ''}
+                  ${payAmountHtml(card, due)}
                   <button type="button" data-due-mark-paid="${PP.escapeHtml(card.id)}" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-600 text-white hover:bg-emerald-700">
                     Mark Paid
                   </button>
@@ -1565,6 +1565,17 @@
         `;
       }
 
+      // Amount to pay. With a promo balance transfer only the minimum is due, not the whole balance.
+      function payAmountHtml(card, due, withGap) {
+        const pd = PP.getPayDueInfo(card);
+        const gap = withGap ? ' ml-1' : '';
+        if (pd.partial) {
+          const amt = pd.amount > 0 ? `<span class="font-mono-num font-bold text-slate-900${gap}">${PP.formatMoneyExact(pd.amount)}</span> <span class="text-[10px] font-semibold text-slate-500">${PP.escapeHtml(pd.label.toLowerCase())}</span>` : `<span class="text-[10px] font-semibold text-slate-600${gap}">minimum only</span>`;
+          return `${amt}<span class="block text-[10px] text-sky-700 font-semibold">Statement ${PP.formatMoneyExact(pd.stmt)} includes ${PP.formatMoneyExact(pd.bt)} promo transfer, not due in full</span>`;
+        }
+        return due.statementBalance > 0 ? `<span class="font-mono-num font-bold text-slate-900${gap}">${PP.formatMoneyExact(due.statementBalance)}</span>` : '';
+      }
+
       function buildDueDateRowHtml(card) {
         const due = getCardDueDateInfo(card);
         if (!due) return '';
@@ -1573,7 +1584,7 @@
           <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
             <div class="min-w-0">
               <span class="font-semibold text-slate-600">Due ${due.dateLabel}</span>
-              ${due.statementBalance > 0 ? `<span class="font-mono-num font-bold text-slate-900 ml-1">${PP.formatMoneyExact(due.statementBalance)}</span>` : ''}
+              ${payAmountHtml(card, due, true)}
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${due.badgeClass}">${due.countdownText}</span>

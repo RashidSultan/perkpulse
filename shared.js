@@ -967,6 +967,21 @@
     };
   }
 
+  // What is actually due this cycle. On a card with an active balance transfer the promo balance is
+  // not due in full, so the minimum payment (or the non-promo part) is the amount to pay.
+  function getPayDueInfo(card) {
+    const stmt = Math.max(0, Number(card.statementBalance) || 0);
+    const u = getEnhancedCardUtil(card);
+    const bt = u.hasActiveBt ? u.activeBtBalance : 0;
+    if (!(bt > 0) || stmt <= 0) return { partial: false, amount: stmt, label: 'Statement', stmt, bt: 0, nonPromo: stmt, minPay: Number(card.minimumPayment) || 0 };
+    const nonPromo = card.statementIncludesBt !== false ? Math.max(0, stmt - bt) : stmt;
+    const minPay = Math.max(0, Number(card.minimumPayment) || 0);
+    let amount = 0, label = 'Minimum only';
+    if (minPay > 0) { amount = minPay; label = 'Min due'; }
+    else if (nonPromo > 0) { amount = nonPromo; label = 'Due excl. promo'; }
+    return { partial: true, amount, label, stmt, bt, nonPromo, minPay };
+  }
+
   function getEnhancedPortfolioCreditSummary(cards) {
     let totalLimit = 0;
     let totalUsed = 0;
@@ -1125,8 +1140,12 @@
       if (due && due.isDueSoon && !due.isPaid) {
         items.push({
           id: `pay:${card.id}:${due.cycleKey}`, kind: 'pay', urgency: due.daysUntil <= 7 ? 'now' : 'soon', daysLeft: due.daysUntil,
-          valueUsd: due.statementBalance, cardId: card.id, cardName: card.name,
-          title: due.statementBalance > 0 ? `Pay statement balance ${formatMoneyExact(due.statementBalance)}` : 'Payment due (no balance entered)',
+          valueUsd: (() => { const pd = getPayDueInfo(card); return pd.partial ? pd.amount : due.statementBalance; })(), cardId: card.id, cardName: card.name,
+          title: (() => {
+            const pd = getPayDueInfo(card);
+            if (pd.partial) return pd.amount > 0 ? `Pay ${formatMoneyExact(pd.amount)} (${pd.label.toLowerCase()}). ${formatMoneyExact(pd.bt)} promo balance is not due in full` : 'Pay the minimum (promo balance transfer is not due in full)';
+            return due.statementBalance > 0 ? `Pay statement balance ${formatMoneyExact(due.statementBalance)}` : 'Payment due (no balance entered)';
+          })(),
           detail: due.countdownText, dateLabel: `due ${due.dateLabel}`
         });
       }
@@ -3794,7 +3813,7 @@ ${names}
 Item format: {"name": "", "statementBalance": 0, "nextDueDate": "YYYY-MM-DD", "minimumPayment": 0, "creditLimit": 0, "lastStatementIssueDate": "YYYY-MM-DD", "paidSinceStatement": 0, "lastPaymentDate": "YYYY-MM-DD", "lastPaymentAmount": 0}
 - statementBalance is the most recent statement's balance, not today's balance.
 - paidSinceStatement is the total of payments posted on or after lastStatementIssueDate (0 if none).
-- Use null for anything you cannot find. Never guess. If a card is not linked, include only "name" and null for the rest.
+${(() => { const bt = state.cards.filter(c => getPayDueInfo(c).partial).map(c => c.name); return bt.length ? `- These cards have a promo balance transfer, so the full balance is not due: ${bt.join('; ')}. For them, set paidSinceStatement to the payments made since the statement and include minimumPayment.\n` : ''; })()}- Use null for anything you cannot find. Never guess. If a card is not linked, include only "name" and null for the rest.
 
 PART 2, "credits": every INCOMING transaction (money coming back to a card) posted from ${sinceIso} to today, on any of these cards. Format: {"card": "exact card name", "date": "YYYY-MM-DD", "amount": 10.00, "description": "the merchant text as it appears", "kind": "...", "benefitId": null, "offerId": null}
 - kind is one of: "payment" (I paid the card), "refund" (a merchant returned money), "statement_credit" (a card benefit credit such as a monthly streaming, dining, Uber or hotel credit), "offer_cashback" (cash back from a card offer such as Amex Offers, Chase Offers or Citi Merchant Offers), "other" (reward redemptions, interest or fee reversals, anything else).
@@ -3867,14 +3886,16 @@ ${offs.join('\n') || '- (none)'}
   }
 
   // true = full statement paid, false = not paid, null = cannot tell
-  function bankPaidVerdict(ne, stmt) {
+  function bankPaidVerdict(ne, stmt, need) {
+    // "need" is what has to be paid: the full statement, or only the minimum on a card with a promo balance transfer.
+    const target = need !== undefined && need !== null ? need : stmt;
     if (ne.statementPaid === true) return true;
     if (ne.statementPaid === false) return false;
-    if (ne.paidSinceStatement !== null) return ne.paidSinceStatement + 0.01 >= stmt;
+    if (ne.paidSinceStatement !== null) return ne.paidSinceStatement + 0.01 >= target && (target > 0 || ne.paidSinceStatement > 0);
     if (ne.lastPaymentAmount !== null && ne.lastPaymentDate) {
       if (ne.lastStatementIssueDate) {
         if (ne.lastPaymentDate < ne.lastStatementIssueDate) return false;
-        return ne.lastPaymentAmount + 0.01 >= stmt;
+        return ne.lastPaymentAmount + 0.01 >= target && (target > 0 || ne.lastPaymentAmount > 0);
       }
     }
     return null;
@@ -3934,7 +3955,9 @@ ${offs.join('\n') || '- (none)'}
       let cycleKey = '';
       if (p.dueDate) cycleKey = toCycleKey(parseIsoLocal(p.dueDate));
       else { const info = getCardDueDateInfo(Object.assign({}, card, p)); cycleKey = info ? info.cycleKey : ''; }
-      const verdict = bankPaidVerdict(ne, stmt);
+      const pd = getPayDueInfo(Object.assign({}, card, p));
+      const verdict = bankPaidVerdict(ne, stmt, pd.partial ? pd.amount : undefined);
+      if (pd.partial && verdict !== null) row.notes.push(`Promo balance transfer on this card, so paid status counts once ${pd.amount > 0 ? 'the ' + formatMoneyExact(pd.amount) + ' ' + pd.label.toLowerCase() : 'a payment'} is made.`);
       if (verdict === true && cycleKey) {
         if (card.lastPaidDueKey !== cycleKey) {
           p.lastPaidDueKey = cycleKey;
@@ -3942,7 +3965,7 @@ ${offs.join('\n') || '- (none)'}
         }
       } else if (verdict === false) {
         if (cycleKey && card.lastPaidDueKey === cycleKey) {
-          row.conflicts.push('You marked this paid, but the bank does not show the full statement paid yet. Your mark was kept. Payments can take 1-3 days to post.');
+          row.conflicts.push('You marked this paid, but the bank does not show the needed payment yet. Your mark was kept. Payments can take 1-3 days to post.');
         } else {
           row.notes.push('Statement not paid yet.');
         }
@@ -4276,6 +4299,7 @@ ${offs.join('\n') || '- (none)'}
     getCardDueDateInfo,
     getEnhancedCardUtil,
     getEnhancedPortfolioCreditSummary,
+    getPayDueInfo,
     getPaydownToTarget,
     formatUtilPct,
     getActionItems,
