@@ -550,7 +550,7 @@
   <div id="shared-modals-mount"></div>
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
 
-  <script src="shared.js?v=20270101c"></script>
+  <script src="shared.js?v=20270101d"></script>
   <script>
     (function () {
       'use strict';
@@ -1698,7 +1698,16 @@
               const prots = Array.isArray(card.protections) ? card.protections : [];
 
               let btMiniHtml = '';
-              if (btInfo && btInfo.active && btInfo.balance > 0) {
+              if (btInfo && btInfo.active && btInfo.balance > 0 && btInfo.deferredInfo) {
+                const dfi = btInfo.deferredInfo;
+                const bad = dfi.onTrack === false || dfi.expired;
+                btMiniHtml = `
+                  <div class="p-2.5 rounded-xl ${bad ? 'bg-rose-50 border-rose-200' : 'bg-amber-50 border-amber-200'} border text-xs">
+                    <span class="font-bold ${bad ? 'text-rose-900' : 'text-amber-950'}">Deferred interest: pay ${PP.formatMoney(btInfo.balance)} by ${PP.escapeHtml(dfi.endLabel)}</span>
+                    <span class="block text-[11px] ${bad ? 'text-rose-800' : 'text-amber-900'}">${dfi.expired ? 'Past the end date' : dfi.daysLeft + ' days left'} &bull; needs ${PP.formatMoney(dfi.needPerMonth)}/mo${dfi.shortfall > 0.5 ? ` &bull; at your payment you'd owe ${PP.formatMoney(dfi.shortfall)} at the end` : ''}</span>
+                  </div>
+                `;
+              } else if (btInfo && btInfo.active && btInfo.balance > 0) {
                 btMiniHtml = `
                   <div class="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs flex items-center justify-between gap-2">
                     <div>
@@ -2061,6 +2070,20 @@
 
             ${due ? buildDueDateRowHtml(card) : ''}
 
+            ${btInfo && btInfo.deferredInfo ? (() => { const d = btInfo.deferredInfo; const bad = d.onTrack === false || d.expired; return `
+              <div class="p-4 rounded-xl border ${bad ? 'bg-rose-50 border-rose-300' : 'bg-amber-50 border-amber-300'} space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="text-sm font-extrabold ${bad ? 'text-rose-900' : 'text-amber-950'}">Deferred interest: pay ${PP.formatMoneyExact(btInfo.balance)} in full by ${PP.escapeHtml(d.endLabel)}</div>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-md ${bad ? 'bg-rose-200 text-rose-900' : 'bg-amber-200 text-amber-900'}">${d.expired ? 'Past the end date' : d.daysLeft + ' days left'}</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div><div class="text-[10px] font-bold uppercase text-slate-500">Payments left</div><div class="font-extrabold font-mono-num">${d.payments}</div></div>
+                  <div><div class="text-[10px] font-bold uppercase text-slate-500">Needed per month</div><div class="font-extrabold font-mono-num">${PP.formatMoneyExact(d.needPerMonth)}</div></div>
+                  <div><div class="text-[10px] font-bold uppercase text-slate-500">Back interest at risk</div><div class="font-extrabold font-mono-num text-rose-700">${d.interestAtRisk > 0 ? PP.formatMoneyExact(d.interestAtRisk) : 'not entered'}</div></div>
+                  <div><div class="text-[10px] font-bold uppercase text-slate-500">${btInfo.deferredMonthly > 0 ? 'Left at ' + PP.formatMoneyExact(btInfo.deferredMonthly) + '/mo' : 'Your monthly payment'}</div><div class="font-extrabold font-mono-num ${d.shortfall > 0.5 ? 'text-rose-700' : 'text-emerald-700'}">${d.shortfall === null ? 'not entered' : (d.shortfall > 0.5 ? PP.formatMoneyExact(d.shortfall) + ' short' : 'paid off in time')}</div></div>
+                </div>
+                <p class="text-[11px] text-slate-600">The payment must post before the end date. The plan above stops 7 days early to leave margin.</p>
+              </div>`; })() : ''}
             ${btInfo && btInfo.active && btInfo.balance > 0 ? `
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
                 <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">

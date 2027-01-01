@@ -420,7 +420,11 @@
       stdApr: 0,
       active: false,
       balance: 0,
-      transferDate: ''
+      transferDate: '',
+      deferred: false,
+      deferredEnds: '',
+      deferredInterest: 0,
+      deferredMonthly: 0
     };
   }
 
@@ -434,7 +438,11 @@
       stdApr: Math.max(0, Number(bt.stdApr) || 0),
       active: Boolean(bt.active),
       balance: Math.max(0, Number(bt.balance) || 0),
-      transferDate: /^\d{4}-\d{2}-\d{2}$/.test(String(bt.transferDate || '').trim()) ? String(bt.transferDate).trim() : ''
+      transferDate: /^\d{4}-\d{2}-\d{2}$/.test(String(bt.transferDate || '').trim()) ? String(bt.transferDate).trim() : '',
+      deferred: Boolean(bt.deferred),
+      deferredEnds: /^\d{4}-\d{2}-\d{2}$/.test(String(bt.deferredEnds || '').trim()) ? String(bt.deferredEnds).trim() : '',
+      deferredInterest: Math.max(0, Number(bt.deferredInterest) || 0),
+      deferredMonthly: Math.max(0, Number(bt.deferredMonthly) || 0)
     };
   }
 
@@ -486,8 +494,39 @@
     const netSavings = grossInterestSaved - feeDollars;
     const monthlyPayoffTarget = bt.months > 0 && bt.balance > 0 ? Math.ceil(bt.balance / bt.months) : bt.balance;
 
+    // deferred interest: pay the whole promo balance before the end date or back interest is charged
+    let def = null;
+    if (bt.active && bt.deferred && bt.deferredEnds && bt.balance > 0) {
+      const [ey, em, ed] = bt.deferredEnds.split('-').map(Number);
+      const endDt = new Date(ey, em - 1, ed);
+      const target = new Date(ey, em - 1, ed - 7);       // safety margin: payment must post before the end date
+      const daysLeft = Math.round((endDt - today) / 86400000);
+      let day = Number(card.dueDay) || 0;
+      if (!day && /^\d{4}-\d{2}-(\d{2})$/.test(String(card.dueDate || ''))) day = Number(String(card.dueDate).slice(8, 10));
+      let payments = 0;
+      if (day > 0) {
+        for (let k = 0; k < 40; k++) {
+          const d = new Date(today.getFullYear(), today.getMonth() + k, Math.min(day, 28));
+          if (d > today && d <= target) payments++;
+          if (d > target) break;
+        }
+      } else {
+        payments = Math.floor(Math.max(0, Math.round((target - today) / 86400000)) / 30);
+      }
+      const planned = bt.deferredMonthly > 0 ? bt.deferredMonthly * payments : 0;
+      const shortfall = bt.deferredMonthly > 0 ? Math.max(0, bt.balance - planned) : null;
+      def = {
+        endLabel: endDt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+        daysLeft, expired: daysLeft < 0, payments,
+        needPerMonth: payments > 0 ? Math.ceil(bt.balance / payments) : bt.balance,
+        interestAtRisk: bt.deferredInterest, shortfall,
+        onTrack: shortfall === null ? null : shortfall <= 0.5
+      };
+    }
+
     return {
       ...bt,
+      deferredInfo: def,
       offerExpiryMeta,
       promoEndDateIso,
       promoEndLabel,
@@ -1150,6 +1189,24 @@
         });
       }
 
+      // ---- deferred interest deadline
+      {
+        const bti = getCardBalanceTransferInfo(card);
+        const di = bti && bti.deferredInfo;
+        if (di && !di.expired && (di.daysLeft <= 120 || di.onTrack === false)) {
+          const short = di.shortfall !== null && di.shortfall > 0.5;
+          items.push({
+            id: `deferred:${card.id}:${bti.deferredEnds}`, kind: 'bt', urgency: di.daysLeft <= 30 || short ? 'now' : 'soon', daysLeft: di.daysLeft,
+            valueUsd: di.interestAtRisk || 0, cardId: card.id, cardName: card.name,
+            title: short
+              ? `Deferred interest: at ${formatMoneyExact(bti.deferredMonthly)}/mo you'll still owe ${formatMoneyExact(di.shortfall)} on ${di.endLabel}. Pay ${formatMoneyExact(di.needPerMonth)}/mo`
+              : `Deferred interest: pay ${formatMoneyExact(bti.balance)} in full by ${di.endLabel}${di.payments > 0 ? ` (${formatMoneyExact(di.needPerMonth)}/mo over ${di.payments} payments)` : ''}`,
+            detail: di.interestAtRisk > 0 ? `${formatMoneyExact(di.interestAtRisk)} back interest is charged if any balance remains` : 'Back interest is charged if any balance remains',
+            dateLabel: `by ${di.endLabel}`
+          });
+        }
+      }
+
       // ---- high utilization
       const util = getEnhancedCardUtil(card);
       if (util.creditLimit > 0 && util.utilizationPct >= 30 && util.effectiveStmtBalance > 0) {
@@ -1177,7 +1234,7 @@
 
       // ---- balance transfer promo ending
       const bt = getCardBalanceTransferInfo(card);
-      if (bt && bt.active && bt.balance > 0 && bt.promoDaysLeft != null && bt.promoDaysLeft <= 60) {
+      if (bt && bt.active && bt.balance > 0 && bt.promoDaysLeft != null && bt.promoDaysLeft <= 60 && !bt.deferredInfo) {
         items.push({
           id: `bt:${card.id}`, kind: 'bt', urgency: bt.promoDaysLeft <= 30 ? 'now' : 'soon', daysLeft: bt.promoDaysLeft,
           valueUsd: bt.balance, cardId: card.id, cardName: card.name,
@@ -2247,6 +2304,10 @@ Only include perks this card actually offers. If it has none, return an empty ar
     const active = Boolean(document.getElementById(`${prefix}-bt-active`)?.checked);
     const balance = Math.max(0, Number(document.getElementById(`${prefix}-bt-balance`)?.value) || 0);
     const rawTransferDate = (document.getElementById(`${prefix}-bt-transfer-date`)?.value || '').trim();
+    const deferred = Boolean(document.getElementById(`${prefix}-bt-deferred`)?.checked);
+    const deferredEnds = (document.getElementById(`${prefix}-bt-def-ends`)?.value || '').trim();
+    const deferredInterest = Math.max(0, Number(document.getElementById(`${prefix}-bt-def-interest`)?.value) || 0);
+    const deferredMonthly = Math.max(0, Number(document.getElementById(`${prefix}-bt-def-monthly`)?.value) || 0);
 
     return normalizeBalanceTransfer({
       expiresAt,
@@ -2256,7 +2317,8 @@ Only include perks this card actually offers. If it has none, return an empty ar
       stdApr,
       active,
       balance,
-      transferDate: active && !rawTransferDate ? getTodayIsoDate() : rawTransferDate
+      transferDate: active && !rawTransferDate ? getTodayIsoDate() : rawTransferDate,
+      deferred, deferredEnds, deferredInterest, deferredMonthly
     });
   }
 
@@ -2281,6 +2343,11 @@ Only include perks this card actually offers. If it has none, return an empty ar
 
     const chk = document.getElementById(`${prefix}-bt-active`);
     if (chk) chk.checked = norm.active;
+    setVal(`${prefix}-bt-def-ends`, norm.deferredEnds);
+    setVal(`${prefix}-bt-def-interest`, norm.deferredInterest > 0 ? String(norm.deferredInterest) : '');
+    setVal(`${prefix}-bt-def-monthly`, norm.deferredMonthly > 0 ? String(norm.deferredMonthly) : '');
+    const dchk = document.getElementById(`${prefix}-bt-deferred`);
+    if (dchk) dchk.checked = norm.deferred;
   }
 
   async function runGeminiBalanceTransferParse(prefix) {
@@ -2864,6 +2931,15 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                       <input type="date" id="ai-bt-transfer-date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
                     </div>
                   </div>
+                <div class="pt-2 border-t border-sky-200/70 grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-end">
+                  <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer pb-1.5 col-span-2 sm:col-span-4">
+                    <input type="checkbox" id="ai-bt-deferred" class="w-4 h-4 rounded border-slate-300 text-amber-600" />
+                    <span>Deferred interest ("no interest if paid in full"): the whole balance must be paid by the end date</span>
+                  </label>
+                  <div><label class="block text-[11px] font-semibold text-slate-700 mb-1">Must be paid by</label><input type="date" id="ai-bt-def-ends" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" /></div>
+                  <div><label class="block text-[11px] font-semibold text-slate-700 mb-1">Back interest accrued ($)</label><input type="number" id="ai-bt-def-interest" step="0.01" min="0" placeholder="141.52" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" /></div>
+                  <div><label class="block text-[11px] font-semibold text-slate-700 mb-1">My monthly payment ($)</label><input type="number" id="ai-bt-def-monthly" step="0.01" min="0" placeholder="200" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" /></div>
+                </div>
                 </div>
 
                 <div class="flex justify-end gap-2 pt-2">
@@ -2964,6 +3040,15 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                     <label class="block text-[11px] font-semibold text-slate-700 mb-1">Transfer Date</label>
                     <input type="date" id="man-bt-transfer-date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
                   </div>
+                </div>
+                <div class="pt-2 border-t border-sky-200/70 grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-end">
+                  <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer pb-1.5 col-span-2 sm:col-span-4">
+                    <input type="checkbox" id="man-bt-deferred" class="w-4 h-4 rounded border-slate-300 text-amber-600" />
+                    <span>Deferred interest ("no interest if paid in full"): the whole balance must be paid by the end date</span>
+                  </label>
+                  <div><label class="block text-[11px] font-semibold text-slate-700 mb-1">Must be paid by</label><input type="date" id="man-bt-def-ends" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" /></div>
+                  <div><label class="block text-[11px] font-semibold text-slate-700 mb-1">Back interest accrued ($)</label><input type="number" id="man-bt-def-interest" step="0.01" min="0" placeholder="141.52" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" /></div>
+                  <div><label class="block text-[11px] font-semibold text-slate-700 mb-1">My monthly payment ($)</label><input type="number" id="man-bt-def-monthly" step="0.01" min="0" placeholder="200" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" /></div>
                 </div>
               </div>
 
@@ -3074,6 +3159,15 @@ Include all recurring statement credits and annual/semi-annual/quarterly/monthly
                     <label class="block text-[11px] font-semibold text-slate-700 mb-1">Transfer Date</label>
                     <input type="date" id="edit-bt-transfer-date" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" />
                   </div>
+                </div>
+                <div class="pt-2 border-t border-sky-200/70 grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-end">
+                  <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer pb-1.5 col-span-2 sm:col-span-4">
+                    <input type="checkbox" id="edit-bt-deferred" class="w-4 h-4 rounded border-slate-300 text-amber-600" />
+                    <span>Deferred interest ("no interest if paid in full"): the whole balance must be paid by the end date</span>
+                  </label>
+                  <div><label class="block text-[11px] font-semibold text-slate-700 mb-1">Must be paid by</label><input type="date" id="edit-bt-def-ends" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" /></div>
+                  <div><label class="block text-[11px] font-semibold text-slate-700 mb-1">Back interest accrued ($)</label><input type="number" id="edit-bt-def-interest" step="0.01" min="0" placeholder="141.52" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" /></div>
+                  <div><label class="block text-[11px] font-semibold text-slate-700 mb-1">My monthly payment ($)</label><input type="number" id="edit-bt-def-monthly" step="0.01" min="0" placeholder="200" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-mono-num" /></div>
                 </div>
               </div>
 
@@ -4461,6 +4555,8 @@ ${offs.join('\n') || '- (none)'}
     getEnhancedCardUtil,
     getEnhancedPortfolioCreditSummary,
     getPayDueInfo,
+    populateBalanceTransferForm,
+    readBalanceTransferFromForm,
     parseCreditReportJson,
     buildCreditReportRows,
     applyCreditReport,
