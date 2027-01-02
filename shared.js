@@ -4394,7 +4394,8 @@ ${offs.join('\n') || '- (none)'}
         type: String(a.type || ''),
         guess: String(a.guess || ''),
         hint: String(a.hint || ''),
-        suggestedName: String(a.suggestedName || '')
+        suggestedName: String(a.suggestedName || ''),
+        setup: (a.setup && typeof a.setup === 'object') ? a.setup : null
       };
     });
   }
@@ -4415,6 +4416,7 @@ ${offs.join('\n') || '- (none)'}
     const bits = [];
     if (a.opened) bits.push(c.openedOn === a.opened ? 'opened date already set' : `opened ${c.openedOn ? c.openedOn + ' to ' : ''}${a.opened}`);
     if (a.limit) bits.push(Math.abs((Number(c.creditLimit) || 0) - a.limit) < 1 ? 'limit already set' : `limit ${(Number(c.creditLimit) || 0) > 0 ? formatMoney(Number(c.creditLimit)) + ' to ' : ''}${formatMoney(a.limit)}`);
+    if (a.setup) bits.push('also sets ' + Object.keys(a.setup).map(k => k === 'balanceTransfer' ? 'deferred-interest plan' : k).join(', '));
     return { text: bits.join('; ') || 'nothing to change', cls: 'text-emerald-700' };
   }
   function renderCreditReportModal() {
@@ -4472,6 +4474,10 @@ ${offs.join('\n') || '- (none)'}
       if (!c) return;
       if (a.opened) c.openedOn = a.opened;
       if (a.limit) c.creditLimit = a.limit;
+      if (a.setup) {
+        const okKeys = ['statementBalance', 'dueDate', 'dueDay', 'minimumPayment', 'statementIncludesBt', 'lastStatementIssueDate', 'balanceTransfer'];
+        okKeys.forEach(k => { if (a.setup[k] !== undefined) c[k] = a.setup[k]; });
+      }
       updated++;
     });
     state.cards = normalizeCards(state.cards);
@@ -4482,18 +4488,26 @@ ${offs.join('\n') || '- (none)'}
   function openCreditReportImport() {
     crRows = null;
     const ta = document.getElementById('creport-input'); if (ta) ta.value = '';
+    try {
+      const saved = localStorage.getItem('perkpulse_creport_last');
+      if (saved) { if (ta) ta.value = saved; crRows = buildCreditReportRows(parseCreditReportJson(saved)); }
+    } catch (e) { crRows = null; }
     renderCreditReportModal();
     openModal('modal-creport');
   }
   function wireCreditReportModal() {
     document.getElementById('creport-read-btn')?.addEventListener('click', () => {
-      try { crRows = buildCreditReportRows(parseCreditReportJson(document.getElementById('creport-input')?.value || '')); }
+      try {
+        const txt = document.getElementById('creport-input')?.value || '';
+        crRows = buildCreditReportRows(parseCreditReportJson(txt));
+        try { localStorage.setItem('perkpulse_creport_last', txt); } catch (e) { /* ignore */ }
+      }
       catch (err) { crRows = null; showToast(err.message || 'Could not read that JSON.', 'error'); }
       renderCreditReportModal();
     });
     document.getElementById('creport-apply-btn')?.addEventListener('click', () => {
       const res = applyCreditReport();
-      showToast(`Updated ${res.updated} card${res.updated === 1 ? '' : 's'}${res.added ? `, added ${res.added}` : ''}.`);
+      showToast(`Updated ${res.updated} card${res.updated === 1 ? '' : 's'}${res.added ? `, added ${res.added}` : ''}. You can reopen the import to review it again.`);
       closeModal('modal-creport');
     });
   }
